@@ -2,6 +2,10 @@
 //! the key list is easy to check against the structs and the docs.
 
 use gpui::App;
+use services::{
+    NIGHT_LIGHT_MIN_TEMPERATURE, NIGHT_LIGHT_NEUTRAL_TEMPERATURE, NightLightConfig,
+    NightLightSchedule,
+};
 use ui::IconName;
 
 use super::bar_preview::bar_preview;
@@ -121,6 +125,14 @@ impl Editable for Config {
                     )
                     .icon(IconName::Layout)
                     .describe("Popup panels and menus"),
+                    Field::nested(
+                        "night_light",
+                        "Night light",
+                        |c: &Self| &c.night_light,
+                        |c: &mut Self| &mut c.night_light,
+                    )
+                    .icon(IconName::Moon)
+                    .describe("Warm screen tint and sunrise/sunset schedule"),
                 ],
             ),
             Group::new(
@@ -1168,6 +1180,69 @@ impl Editable for PanelsConfig {
     }
 }
 
+impl Editable for NightLightConfig {
+    fn title() -> &'static str {
+        "Night light"
+    }
+
+    fn fields() -> Vec<Field<Self>> {
+        flatten(Self::groups())
+    }
+
+    fn groups() -> Vec<Group<Self>> {
+        vec![
+            Group::new(
+                "Color",
+                vec![
+                    Field::toggle("enabled", "Enabled", lens!(enabled))
+                        .describe("Manual warm tint switch when schedule is Manual"),
+                    Field::integer("temperature", "Temperature", lens!(temperature as f64))
+                        .range(
+                            f64::from(NIGHT_LIGHT_MIN_TEMPERATURE),
+                            f64::from(NIGHT_LIGHT_NEUTRAL_TEMPERATURE),
+                        )
+                        .step(100.0)
+                        .unit("K")
+                        .describe("Warm color temperature in Kelvin (6500 K is neutral)"),
+                ],
+            ),
+            Group::new(
+                "Schedule",
+                vec![
+                    Field::choice(
+                        "schedule",
+                        "Schedule",
+                        lens!(schedule),
+                        &NightLightSchedule::ALL,
+                        NightLightSchedule::label,
+                    )
+                    .describe(
+                        "Manual toggle, local sunrise/sunset from coordinates, or custom hours",
+                    ),
+                    Field::number("latitude", "Latitude", lens!(latitude or 0.0))
+                        .range(-90.0, 90.0)
+                        .step(0.1)
+                        .unit("°")
+                        .describe(
+                            "Manual latitude for local sunset and sunrise (positive = North)",
+                        ),
+                    Field::number("longitude", "Longitude", lens!(longitude or 0.0))
+                        .range(-180.0, 180.0)
+                        .step(0.1)
+                        .unit("°")
+                        .describe(
+                            "Manual longitude for local sunset and sunrise (positive = East)",
+                        ),
+                    Field::text("start_time", "Start time", lens!(start_time))
+                        .describe("Evening start time (HH:MM) when schedule is Custom hours"),
+                    Field::text("end_time", "End time", lens!(end_time))
+                        .describe("Morning end time (HH:MM) when schedule is Custom hours"),
+                ],
+            ),
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1251,6 +1326,7 @@ mod tests {
         keys_resolve::<ControlCenterConfig>();
         keys_resolve::<DockConfig>();
         keys_resolve::<PanelsConfig>();
+        keys_resolve::<NightLightConfig>();
     }
 
     /// Every registered launcher module has a settings row.

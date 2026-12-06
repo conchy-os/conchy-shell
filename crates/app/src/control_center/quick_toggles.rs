@@ -3,13 +3,15 @@
 //! Provides compact modules for WiFi, Bluetooth, VPN, Microphone, and Camera
 //! status.
 
-use gpui::{App, Hsla, MouseButton, div, prelude::*, px};
+use gpui::{AnyElement, App, Hsla, MouseButton, div, prelude::*, px};
 use services::{
-    AudioCommand, BluetoothCommand, BluetoothState, NetworkCommand, VpnxCommand, VpnxState,
+    AudioCommand, BluetoothCommand, BluetoothState, NetworkCommand, NightLightCommand,
+    NightLightSchedule, VpnxCommand, VpnxState,
 };
 use ui::patterns::surface_radius;
 use ui::{ActiveTheme, Color, Fade, Icon, IconName, IconSize, Opacity, Spacing, TextSize};
 
+use crate::config::State;
 use crate::state::AppState;
 
 /// Which section is currently expanded
@@ -17,6 +19,7 @@ use crate::state::AppState;
 pub enum ExpandedSection {
     #[default]
     None,
+    NightLight,
     WiFi,
     Bluetooth,
     Vpn,
@@ -102,133 +105,190 @@ pub fn render_quick_toggles(
     let mic_status = if mic_muted { "Muted" } else { "On" };
     let cam_status = if cam_active { "In use" } else { "Idle" };
 
+    let night = AppState::night_light(cx).get();
+    let night_status = if !night.available {
+        "Off".to_string()
+    } else if night.active {
+        format!("{}K", night.effective_temperature)
+    } else if night.schedule != NightLightSchedule::Off && night.manual_override == Some(false) {
+        "Paused".to_string()
+    } else if night.schedule != NightLightSchedule::Off {
+        "Auto".to_string()
+    } else {
+        "Off".to_string()
+    };
+
     let services_wifi = AppState::network(cx).clone();
     let services_bt = AppState::bluetooth(cx).clone();
     let services_mic = AppState::audio(cx).clone();
+    let services_night = AppState::night_light(cx).clone();
 
+    let on_toggle_night = on_toggle_section.clone();
     let on_toggle_wifi = on_toggle_section.clone();
     let on_toggle_bt = on_toggle_section.clone();
     let on_toggle_vpn = on_toggle_section.clone();
     let on_expand_vpn = on_toggle_section.clone();
+
+    let mut cards: Vec<AnyElement> = vec![
+        render_simple_module(
+            "mic-toggle",
+            if mic_muted {
+                IconName::MicOff
+            } else {
+                IconName::Mic
+            },
+            "Mic",
+            mic_status,
+            !mic_muted,
+            cx,
+            move |_cx| {
+                services_mic.dispatch(AudioCommand::ToggleSourceMute);
+            },
+        )
+        .into_any_element(),
+        render_status_module(
+            "cam-status",
+            IconName::Camera,
+            "Cam",
+            cam_status,
+            cam_active,
+            cx,
+        )
+        .into_any_element(),
+        render_expandable_module(
+            "night-light-toggle",
+            if night.active {
+                IconName::Moon
+            } else {
+                IconName::Sun
+            },
+            "Night",
+            night_status,
+            night.active,
+            expanded == ExpandedSection::NightLight,
+            cx,
+            move |cx| {
+                if night.schedule == NightLightSchedule::Off {
+                    State::set_night_light_enabled(!night.active, cx);
+                } else {
+                    services_night.dispatch(NightLightCommand::Toggle);
+                }
+            },
+            move |cx| on_toggle_night(ExpandedSection::NightLight, cx),
+        )
+        .into_any_element(),
+    ];
+
+    if !vpns.is_empty() {
+        let services_vpn = services_wifi.clone();
+        cards.push(
+            render_expandable_module(
+                "vpn-toggle",
+                IconName::Shield,
+                "VPN",
+                vpn_status,
+                !active_vpns.is_empty(),
+                expanded == ExpandedSection::Vpn,
+                cx,
+                // Off when any is on; otherwise pick one from the list.
+                move |cx| {
+                    if active_vpns.is_empty() {
+                        on_toggle_vpn(ExpandedSection::Vpn, cx);
+                    }
+                    for vpn in &active_vpns {
+                        services_vpn.dispatch(NetworkCommand::DisconnectVpn(vpn.path.clone()));
+                    }
+                },
+                move |cx| on_expand_vpn(ExpandedSection::Vpn, cx),
+            )
+            .into_any_element(),
+        );
+    }
+
+    cards.push(
+        render_expandable_module(
+            "wifi-toggle",
+            if wifi_enabled {
+                IconName::Wifi
+            } else {
+                IconName::WifiOff
+            },
+            "WiFi",
+            wifi_status,
+            wifi_enabled,
+            expanded == ExpandedSection::WiFi,
+            cx,
+            move |_| services_wifi.dispatch(NetworkCommand::ToggleWifi),
+            move |cx| {
+                on_toggle_wifi(ExpandedSection::WiFi, cx);
+            },
+        )
+        .into_any_element(),
+    );
+    cards.push(
+        render_expandable_module(
+            "bt-toggle",
+            if bt_active {
+                IconName::Bluetooth
+            } else {
+                IconName::BluetoothOff
+            },
+            "Bluetooth",
+            bt_status,
+            bt_active,
+            expanded == ExpandedSection::Bluetooth,
+            cx,
+            move |_| services_bt.dispatch(BluetoothCommand::Toggle),
+            move |cx| {
+                on_toggle_bt(ExpandedSection::Bluetooth, cx);
+            },
+        )
+        .into_any_element(),
+    );
+
+    if vpnx.available {
+        cards.push(
+            render_expandable_module(
+                "vpnx-toggle",
+                IconName::Globe,
+                "VPNX",
+                vpnx_status,
+                vpnx_on,
+                expanded == ExpandedSection::Vpnx,
+                cx,
+                move |_| {
+                    services_vpnx.dispatch(if vpnx_on {
+                        VpnxCommand::Down
+                    } else {
+                        VpnxCommand::Up
+                    })
+                },
+                move |cx| on_expand_vpnx(ExpandedSection::Vpnx, cx),
+            )
+            .into_any_element(),
+        );
+    }
+
+    let mut rows = Vec::new();
+    while !cards.is_empty() {
+        let take = cards.len().min(3);
+        let chunk: Vec<AnyElement> = cards.drain(..take).collect();
+        rows.push(
+            div()
+                .flex()
+                .items_center()
+                .gap(Spacing::Medium.pixels())
+                .w_full()
+                .children(chunk),
+        );
+    }
 
     div()
         .flex()
         .flex_col()
         .gap(Spacing::Medium.pixels())
         .w_full()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(Spacing::Medium.pixels())
-                .w_full()
-                .child(render_simple_module(
-                    "mic-toggle",
-                    if mic_muted {
-                        IconName::MicOff
-                    } else {
-                        IconName::Mic
-                    },
-                    "Mic",
-                    mic_status,
-                    !mic_muted,
-                    cx,
-                    move |_cx| {
-                        services_mic.dispatch(AudioCommand::ToggleSourceMute);
-                    },
-                ))
-                .child(render_status_module(
-                    "cam-status",
-                    IconName::Camera,
-                    "Cam",
-                    cam_status,
-                    cam_active,
-                    cx,
-                ))
-                .when(!vpns.is_empty(), |el| {
-                    let services_vpn = services_wifi.clone();
-                    el.child(render_expandable_module(
-                        "vpn-toggle",
-                        IconName::Shield,
-                        "VPN",
-                        vpn_status,
-                        !active_vpns.is_empty(),
-                        expanded == ExpandedSection::Vpn,
-                        cx,
-                        // Off when any is on; otherwise pick one from the list.
-                        move |cx| {
-                            if active_vpns.is_empty() {
-                                on_toggle_vpn(ExpandedSection::Vpn, cx);
-                            }
-                            for vpn in &active_vpns {
-                                services_vpn
-                                    .dispatch(NetworkCommand::DisconnectVpn(vpn.path.clone()));
-                            }
-                        },
-                        move |cx| on_expand_vpn(ExpandedSection::Vpn, cx),
-                    ))
-                }),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(Spacing::Medium.pixels())
-                .w_full()
-                .child(render_expandable_module(
-                    "wifi-toggle",
-                    if wifi_enabled {
-                        IconName::Wifi
-                    } else {
-                        IconName::WifiOff
-                    },
-                    "WiFi",
-                    wifi_status,
-                    wifi_enabled,
-                    expanded == ExpandedSection::WiFi,
-                    cx,
-                    move |_| services_wifi.dispatch(NetworkCommand::ToggleWifi),
-                    move |cx| {
-                        on_toggle_wifi(ExpandedSection::WiFi, cx);
-                    },
-                ))
-                .child(render_expandable_module(
-                    "bt-toggle",
-                    if bt_active {
-                        IconName::Bluetooth
-                    } else {
-                        IconName::BluetoothOff
-                    },
-                    "Bluetooth",
-                    bt_status,
-                    bt_active,
-                    expanded == ExpandedSection::Bluetooth,
-                    cx,
-                    move |_| services_bt.dispatch(BluetoothCommand::Toggle),
-                    move |cx| {
-                        on_toggle_bt(ExpandedSection::Bluetooth, cx);
-                    },
-                ))
-                .when(vpnx.available, |el| {
-                    el.child(render_expandable_module(
-                        "vpnx-toggle",
-                        IconName::Globe,
-                        "VPNX",
-                        vpnx_status,
-                        vpnx_on,
-                        expanded == ExpandedSection::Vpnx,
-                        cx,
-                        move |_| {
-                            services_vpnx.dispatch(if vpnx_on {
-                                VpnxCommand::Down
-                            } else {
-                                VpnxCommand::Up
-                            })
-                        },
-                        move |cx| on_expand_vpnx(ExpandedSection::Vpnx, cx),
-                    ))
-                }),
-        )
+        .children(rows)
 }
 
 #[allow(clippy::too_many_arguments)]

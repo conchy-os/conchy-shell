@@ -19,6 +19,7 @@
 mod bluetooth;
 pub mod config;
 mod list;
+mod night_light;
 mod power;
 mod quick_toggles;
 mod sliders;
@@ -79,6 +80,9 @@ impl ControlCenter {
             cx.notify()
         });
         watch(cx, AppState::network(cx).subscribe(), |_, _, cx| {
+            cx.notify()
+        });
+        watch(cx, AppState::night_light(cx).subscribe(), |_, _, cx| {
             cx.notify()
         });
         watch(cx, AppState::privacy(cx).subscribe(), |_, _, cx| {
@@ -402,6 +406,9 @@ impl Render for ControlCenter {
                         .flex()
                         .flex_col()
                         .gap(Spacing::Medium.pixels())
+                        .when(expanded == ExpandedSection::NightLight, |el| {
+                            el.child(night_light::render_night_light_section(cx))
+                        })
                         .when(expanded == ExpandedSection::WiFi, |el| {
                             el.when_some(self.wifi.clone(), |el, wifi| el.child(wifi))
                         })

@@ -25,6 +25,7 @@ pub mod mic;
 pub mod mimeapps;
 pub mod mpris;
 pub mod network;
+pub mod night_light;
 #[allow(clippy::too_many_arguments)]
 // zbus's `#[interface(proxy(..))]` expands `notify` into a generated proxy method clippy flags
 pub mod notification;
@@ -70,6 +71,12 @@ pub use mpris::{
 pub use network::{
     AccessPoint, ActiveConnectionInfo, ConnectivityState, DeviceState, DeviceType, NetworkCommand,
     NetworkData, NetworkStatistics, NetworkSubscriber, VpnProfile, WifiAttempt, WifiAttemptStatus,
+};
+pub use night_light::{
+    DEFAULT_TEMPERATURE as NIGHT_LIGHT_DEFAULT_TEMPERATURE,
+    MIN_TEMPERATURE as NIGHT_LIGHT_MIN_TEMPERATURE,
+    NEUTRAL_TEMPERATURE as NIGHT_LIGHT_NEUTRAL_TEMPERATURE, NightLightCommand, NightLightConfig,
+    NightLightData, NightLightSchedule, NightLightSubscriber,
 };
 pub use notification::{
     LocalSlot, Notification, NotificationCommand, NotificationData, NotificationSubscriber,

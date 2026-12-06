@@ -30,6 +30,8 @@ serde-saphyr = "0.0"
 sysinfo = "0.39"
 udev = "0.9"
 libpulse-binding = "2.30"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
 [features]
 # Hyprland backend (hyprctl, hyprpaper) for development on a Hyprland desktop.

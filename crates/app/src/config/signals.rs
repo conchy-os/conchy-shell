@@ -2,6 +2,7 @@
 
 use futures_signals::signal::Mutable;
 use gpui::{App, Global};
+use services::NightLightConfig;
 
 use super::{ActiveConfig, BarConfig, DockConfig, FrameConfig, PanelsConfig, State};
 
@@ -12,6 +13,7 @@ pub struct ConfigSignals {
     pub dock: Mutable<DockConfig>,
     pub frame: Mutable<FrameConfig>,
     pub panels: Mutable<PanelsConfig>,
+    pub night_light: Mutable<NightLightConfig>,
     /// [`State::pinned`]: the UI's list, else `dock.pinned`.
     pub pinned: Mutable<Vec<String>>,
     /// Bumped on every publish, for pages that show the whole config.
@@ -27,6 +29,7 @@ impl ConfigSignals {
             dock: Mutable::new(cx.config().dock.clone()),
             frame: Mutable::new(cx.config().frame.clone()),
             panels: Mutable::new(cx.config().panels.clone()),
+            night_light: Mutable::new(State::night_light_config(cx)),
             pinned: Mutable::new(State::pinned(cx).to_vec()),
             revision: Mutable::new(0),
         };
@@ -44,6 +47,7 @@ impl ConfigSignals {
         signals.dock.set_neq(cx.config().dock.clone());
         signals.frame.set_neq(cx.config().frame.clone());
         signals.panels.set_neq(cx.config().panels.clone());
+        signals.night_light.set_neq(State::night_light_config(cx));
         signals.pinned.set_neq(State::pinned(cx).to_vec());
         signals.revision.set(signals.revision.get() + 1);
     }

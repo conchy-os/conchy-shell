@@ -111,6 +111,7 @@ pub(crate) struct Services {
     pub mic: services::MicSubscriber,
     pub mpris: services::MprisSubscriber,
     pub network: services::NetworkSubscriber,
+    pub night_light: services::NightLightSubscriber,
     pub notification: services::NotificationSubscriber,
     pub privacy: services::PrivacySubscriber,
     pub sysinfo: services::SysInfoSubscriber,
@@ -125,7 +126,7 @@ impl Services {
     ///
     /// NOTE: keep in sync with the struct above - a new field is not added
     /// here automatically.
-    pub(crate) fn managed(&self) -> [&dyn ManagedService; 16] {
+    pub(crate) fn managed(&self) -> [&dyn ManagedService; 17] {
         [
             &self.audio,
             &self.equalizer,
@@ -140,6 +141,7 @@ impl Services {
             &self.privacy,
             &self.wallpaper,
             &self.brightness,
+            &self.night_light,
             &self.clipboard,
             &self.compositor,
             &self.vpnx,
@@ -165,6 +167,7 @@ pub(crate) async fn init_services() -> anyhow::Result<Services> {
         mic: services::MicSubscriber::new(),
         mpris: services::MprisSubscriber::new(),
         network: services::NetworkSubscriber::new(),
+        night_light: services::NightLightSubscriber::new(),
         notification: services::NotificationSubscriber::new(),
         privacy: services::PrivacySubscriber::new(),
         sysinfo: services::SysInfoSubscriber::new(),
@@ -247,7 +250,7 @@ impl AppState {
     }
 
     /// Every service, for the launcher's services view.
-    pub fn managed_services(cx: &App) -> [&dyn ManagedService; 16] {
+    pub fn managed_services(cx: &App) -> [&dyn ManagedService; 17] {
         Self::services(cx).managed()
     }
 
@@ -324,6 +327,13 @@ impl AppState {
     #[inline(always)]
     pub fn network(cx: &App) -> &services::NetworkSubscriber {
         let service = &Self::services(cx).network;
+        service.ensure_started();
+        service
+    }
+
+    #[inline(always)]
+    pub fn night_light(cx: &App) -> &services::NightLightSubscriber {
+        let service = &Self::services(cx).night_light;
         service.ensure_started();
         service
     }

@@ -22,6 +22,7 @@ const CONFIG_KEYS: &[&str] = &[
     "dock",
     "frame",
     "panels",
+    "night_light",
     "services",
     "watch_config",
     "watch_theme",

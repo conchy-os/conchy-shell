@@ -151,7 +151,26 @@ falls back to `hyprpaper` (`hyprctl hyprpaper`) when only it is installed. The w
 the same tool, falling back to the last one this shell set
 (`$XDG_STATE_HOME/conchy/wallpaper`).
 
-## 6. Coming from TOML
+## 6. Night Light (`night_light`)
+
+Night Light warms display colors through Wayland `zwlr_gamma_control_manager_v1`
+(`conchy-wm` supports this out of the box), with a quick toggle and temperature
+slider in the Control Center and local astronomical sunrise/sunset scheduling
+from manually configured coordinates (no geolocation daemon or network requests):
+
+```kdl
+night_light {
+    enabled false
+    temperature 4000          // 1500..=6500 K (6500 K is neutral)
+    schedule "sun"            // "off" (manual), "sun" (sunset..sunrise), or "custom"
+    latitude 55.7558          // manual latitude (-90..90) for "sun"
+    longitude 37.6173         // manual longitude (-180..180) for "sun"
+    start_time "21:00"        // HH:MM for "custom"
+    end_time "07:00"          // HH:MM for "custom"
+}
+```
+
+## 7. Coming from TOML
 
 The first start after the upgrade carries `shell.toml` / `config.toml` (and
 `theme.toml`, `state.toml`) over to KDL: the old file is renamed `*.toml.migrated`

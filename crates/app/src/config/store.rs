@@ -57,6 +57,10 @@ fn pending_lock() -> MutexGuard<'static, Vec<Pending>> {
 /// shortly.
 pub fn apply(cx: &mut App, edit: Edit, mutate: impl FnOnce(&mut Config)) {
     mutate(cx.global_mut::<Config>());
+    if let ["night_light", rest @ ..] = edit.path() {
+        let key = rest.first().copied().unwrap_or("");
+        super::State::clear_night_light_override(key, cx);
+    }
     ConfigSignals::publish(cx);
 
     let seq = {

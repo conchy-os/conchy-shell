@@ -9,8 +9,9 @@ use gpui::{App, AppContext};
 use services::compositor::outputs::query_monitors;
 use services::display_profiles::{ProfileStore, pending_auto};
 use services::input::InputBackend;
-use services::{CompositorBackend, CompositorCommand, OutputConfig};
+use services::{CompositorBackend, CompositorCommand, NightLightCommand, OutputConfig};
 
+use crate::config::ConfigSignals;
 use crate::state::AppState;
 
 /// How long a compositor takes to settle after a monitor comes or goes.
@@ -22,6 +23,27 @@ const COOLDOWN: Duration = Duration::from_secs(15);
 pub fn init(cx: &mut App) {
     restore_input(cx);
     apply_profiles(cx);
+    sync_night_light(cx);
+}
+
+fn sync_night_light(cx: &mut App) {
+    let service = AppState::night_light(cx).clone();
+    let initial = crate::config::State::night_light_config(cx);
+    service.dispatch(NightLightCommand::UpdateConfig(initial));
+
+    let signal = ConfigSignals::global(cx).night_light.signal_cloned();
+    cx.spawn(async move |_cx| {
+        let mut stream = signal.to_stream();
+        let mut previous = None;
+        while let Some(cfg) = stream.next().await {
+            if previous.as_ref() == Some(&cfg) {
+                continue;
+            }
+            previous = Some(cfg.clone());
+            service.dispatch(NightLightCommand::UpdateConfig(cfg));
+        }
+    })
+    .detach();
 }
 
 fn restore_input(cx: &mut App) {

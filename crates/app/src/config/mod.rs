@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
-use services::{FileWatcher, LocalSlot, ServiceMode};
+use services::{FileWatcher, LocalSlot, NightLightConfig, ServiceMode};
 use ui::{StoredTheme, Theme};
 
 pub(crate) use persistence::{config_dir, write_atomic};
@@ -42,6 +42,7 @@ pub struct Config {
     pub dock: DockConfig,
     pub frame: FrameConfig,
     pub panels: PanelsConfig,
+    pub night_light: NightLightConfig,
     /// Startup mode per service, keyed by the lowercased service name
     /// (`audio`, `tray`, ...). Services absent from the map start eagerly.
     /// Setting a mode from `;s` writes `state.kdl`, which then overrides
@@ -64,6 +65,7 @@ impl Default for Config {
             dock: DockConfig::default(),
             frame: FrameConfig::default(),
             panels: PanelsConfig::default(),
+            night_light: NightLightConfig::default(),
             services: BTreeMap::new(),
             watch_config: true,
             watch_theme: true,
@@ -422,5 +424,20 @@ mod tests {
         assert_eq!(config.bar.position, crate::bar::config::BarPosition::Top);
         assert_eq!(config.bar.modules.launcher_btn.icon, None);
         assert_eq!(config.notification.icons.bell, None);
+    }
+
+    #[test]
+    fn night_light_config_round_trips_through_kdl() {
+        let mut config = Config::default();
+        config.night_light.enabled = true;
+        config.night_light.temperature = 3500;
+        config.night_light.schedule = services::NightLightSchedule::Sun;
+        config.night_light.latitude = Some(55.7558);
+        config.night_light.longitude = Some(37.6173);
+
+        let encoded = persistence::to_text(&config).expect("config serializes");
+        let decoded = persistence::config_from_text(&encoded).expect("config parses back");
+
+        assert_eq!(decoded.night_light, config.night_light);
     }
 }

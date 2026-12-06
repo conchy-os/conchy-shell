@@ -16,7 +16,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui::{App, AppContext, Global};
 use serde::{Deserialize, Serialize};
-use services::ServiceMode;
+use services::{
+    NIGHT_LIGHT_MIN_TEMPERATURE, NIGHT_LIGHT_NEUTRAL_TEMPERATURE, NightLightConfig, ServiceMode,
+};
 
 use super::persistence::{config_dir, parse_kdl, write_kdl};
 use super::{ActiveConfig, ConfigSignals};
@@ -30,6 +32,10 @@ pub struct State {
     pinned: Option<Vec<String>>,
     /// Overrides `[services]`, per service.
     services: BTreeMap<String, ServiceMode>,
+    /// Overrides `night_light.enabled` when toggled from the control center.
+    night_light_enabled: Option<bool>,
+    /// Overrides `night_light.temperature` when changed from the control center.
+    night_light_temperature: Option<u32>,
 }
 
 impl Global for State {}
@@ -78,6 +84,52 @@ impl State {
             .services
             .insert(name.to_lowercase(), mode);
         Self::save(cx);
+    }
+
+    /// Effective Night Light config (`shell.kdl` with `state.kdl` overrides on top).
+    pub fn night_light_config(cx: &App) -> NightLightConfig {
+        let state = cx.global::<Self>();
+        let mut cfg = cx.config().night_light.clone();
+        if let Some(enabled) = state.night_light_enabled {
+            cfg.enabled = enabled;
+        }
+        if let Some(temp) = state.night_light_temperature {
+            cfg.temperature =
+                temp.clamp(NIGHT_LIGHT_MIN_TEMPERATURE, NIGHT_LIGHT_NEUTRAL_TEMPERATURE);
+        }
+        cfg
+    }
+
+    /// Persist Night Light manual enable toggle in `state.kdl`.
+    pub fn set_night_light_enabled(enabled: bool, cx: &mut App) {
+        cx.global_mut::<Self>().night_light_enabled = Some(enabled);
+        Self::save(cx);
+        ConfigSignals::publish(cx);
+    }
+
+    /// Persist Night Light color temperature (Kelvin) in `state.kdl`.
+    pub fn set_night_light_temperature(temperature: u32, cx: &mut App) {
+        cx.global_mut::<Self>().night_light_temperature =
+            Some(temperature.clamp(NIGHT_LIGHT_MIN_TEMPERATURE, NIGHT_LIGHT_NEUTRAL_TEMPERATURE));
+        Self::save(cx);
+        ConfigSignals::publish(cx);
+    }
+
+    /// Drop a UI override when `;cfg` writes the corresponding `night_light` key.
+    pub(super) fn clear_night_light_override(key: &str, cx: &mut App) {
+        let state = cx.global_mut::<Self>();
+        let changed = match key {
+            "enabled" => state.night_light_enabled.take().is_some(),
+            "temperature" => state.night_light_temperature.take().is_some(),
+            "" => {
+                state.night_light_enabled.take().is_some()
+                    | state.night_light_temperature.take().is_some()
+            }
+            _ => false,
+        };
+        if changed {
+            Self::save(cx);
+        }
     }
 
     fn save(cx: &App) {
@@ -150,9 +202,12 @@ mod tests {
 
     #[test]
     fn state_round_trips_through_kdl() {
+        use services::NIGHT_LIGHT_DEFAULT_TEMPERATURE;
         let state = State {
             pinned: Some(vec!["firefox.desktop".to_string()]),
             services: modes(&[("tray", ServiceMode::Off)]),
+            night_light_enabled: Some(true),
+            night_light_temperature: Some(NIGHT_LIGHT_DEFAULT_TEMPERATURE - 300),
         };
 
         let encoded = super::super::persistence::to_text(&state).expect("state serializes");
@@ -164,6 +219,11 @@ mod tests {
             Some(&["firefox.desktop".to_string()][..])
         );
         assert_eq!(decoded.services.get("tray"), Some(&ServiceMode::Off));
+        assert_eq!(decoded.night_light_enabled, Some(true));
+        assert_eq!(
+            decoded.night_light_temperature,
+            Some(NIGHT_LIGHT_DEFAULT_TEMPERATURE - 300)
+        );
     }
 
     /// An empty pinned list is a real answer - "the user unpinned everything" -

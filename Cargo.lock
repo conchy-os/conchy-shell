@@ -5785,6 +5785,8 @@ dependencies = [
  "tracing",
  "udev",
  "vpnx-client",
+ "wayland-client",
+ "wayland-protocols-wlr",
  "zbus",
 ]
 
