@@ -373,12 +373,31 @@ impl InputBackend {
     pub fn apply(self, change: &Change) -> anyhow::Result<()> {
         let parts = change.parts();
         match self {
-            Self::ConchyWm => wm_config::update(|doc| {
-                for (setting, value) in &parts {
-                    write_kdl(doc, *setting, value)?;
-                }
-                Ok(())
-            }),
+            Self::ConchyWm => {
+                let (_, effective) = wm_config::load()?;
+                wm_config::update(|doc| {
+                    for (setting, value) in &parts {
+                        let (path, _) = setting.kdl();
+                        if path.starts_with(&["input", "touchpad"]) {
+                            wm_config::seed_node_if_missing(
+                                doc,
+                                &effective,
+                                &["input", "touchpad"],
+                            )?;
+                        } else if path.starts_with(&["input", "mouse"]) {
+                            wm_config::seed_node_if_missing(doc, &effective, &["input", "mouse"])?;
+                        } else if path.starts_with(&["input", "keyboard", "xkb"]) {
+                            wm_config::seed_node_if_missing(
+                                doc,
+                                &effective,
+                                &["input", "keyboard", "xkb"],
+                            )?;
+                        }
+                        write_kdl(doc, *setting, value)?;
+                    }
+                    Ok(())
+                })
+            }
             #[cfg(feature = "hyprland")]
             Self::Hyprland => hyprland::apply(&parts),
             Self::Unsupported => bail!("input settings are not available on this compositor"),
@@ -583,5 +602,25 @@ mod tests {
             &doc,
             &["input", "keyboard", "xkb", "options"]
         ));
+    }
+
+    #[test]
+    fn seeding_from_effective_defaults_preserves_siblings_without_copying_unrelated_sections() {
+        let effective = kdl_edit::parse(&format!(
+            "{WM}\nlayout {{\n    gaps 16\n}}\nbinds {{\n    Mod+T {{\n        spawn \"alacritty\"\n    }}\n}}\n"
+        ))
+        .unwrap();
+        let mut user_doc = kdl_edit::parse("").unwrap();
+        wm_config::seed_node_if_missing(&mut user_doc, &effective, &["input", "touchpad"]).unwrap();
+        write_kdl(&mut user_doc, Setting::TouchpadTap, &Val::Bool(false)).unwrap();
+
+        let rendered = user_doc.to_string();
+        assert!(rendered.contains("natural-scroll"), "{rendered}");
+        assert!(
+            !kdl_edit::has(&user_doc, &["input", "touchpad", "tap"]),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("binds"), "{rendered}");
+        assert!(!rendered.contains("layout"), "{rendered}");
     }
 }

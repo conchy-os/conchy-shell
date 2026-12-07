@@ -225,7 +225,7 @@ pub fn block_of(node: &mut KdlNode) -> &mut KdlDocument {
     node.ensure_children()
 }
 
-fn ensure_block<'a>(
+pub(crate) fn ensure_block<'a>(
     doc: &'a mut KdlDocument,
     base_depth: usize,
     parents: &[&str],

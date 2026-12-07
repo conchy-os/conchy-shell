@@ -16,9 +16,8 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, EntityId, FocusHandle, Focusable, MouseButton,
-    Pixels, Point, ScrollHandle, SharedString, Size, Subscription, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, layer_shell::*,
-    prelude::*, px, relative, size,
+    Pixels, Point, ScrollHandle, SharedString, Size, Subscription, Window, WindowBounds,
+    WindowKind, WindowOptions, div, layer_shell::*, prelude::*, px, relative, size,
 };
 use ui::patterns::{LauncherFrame, footer_hints};
 use ui::{
@@ -1513,7 +1512,7 @@ pub fn toggle(input: Option<String>, cx: &mut App) {
                 size: target_size,
             })),
             app_id: Some("conchy-shell-launcher".to_string()),
-            window_background: WindowBackgroundAppearance::Transparent,
+            window_background: crate::gpu_env::window_background_appearance(),
             kind: WindowKind::LayerShell(LayerShellOptions {
                 namespace: "launcher".to_string(),
                 layer: Layer::Overlay,

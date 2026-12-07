@@ -14,8 +14,8 @@ use futures::StreamExt;
 use futures_signals::map_ref;
 use futures_signals::signal::SignalExt;
 use gpui::{
-    App, Bounds, Context, DisplayId, Edges, Pixels, Size, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, div, layer_shell::*, point, prelude::*, px,
+    App, Bounds, Context, DisplayId, Edges, Pixels, Size, Window, WindowBounds, WindowKind,
+    WindowOptions, div, layer_shell::*, point, prelude::*, px,
 };
 use serde::{Deserialize, Serialize};
 use ui::patterns::ScreenFrame;
@@ -284,7 +284,7 @@ fn layer_window(
             size,
         })),
         app_id: Some(app_id.to_string()),
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: crate::gpu_env::window_background_appearance(),
         kind: WindowKind::LayerShell(LayerShellOptions {
             keyboard_interactivity: KeyboardInteractivity::None,
             ..options
@@ -315,6 +315,7 @@ fn open_frame(display_id: Option<DisplayId>, cx: &mut App) -> bool {
         Ok(_) => true,
         Err(err) => {
             tracing::warn!("Failed to open frame window: {err}");
+            crate::gpu_env::report_gpu_open_failure("frame", &err);
             false
         }
     }

@@ -342,7 +342,7 @@ pub fn action(
 }
 
 /// A key and its value, nothing to do on it: the rows of an information form.
-pub fn info(form: &mut Form, label: &'static str, value: impl Into<SharedString>) {
+pub fn info(form: &mut Form, label: impl Into<SharedString>, value: impl Into<SharedString>) {
     form.row(
         h_flex()
             .w_full()
@@ -352,9 +352,11 @@ pub fn info(form: &mut Form, label: &'static str, value: impl Into<SharedString>
             .px(Spacing::Small.pixels())
             .py(px(3.))
             .child(
-                div()
-                    .flex_none()
-                    .child(Label::new(label).size(TextSize::Small).color(Color::Muted)),
+                div().flex_none().child(
+                    Label::new(label.into())
+                        .size(TextSize::Small)
+                        .color(Color::Muted),
+                ),
             )
             .child(
                 div().min_w(px(0.)).child(

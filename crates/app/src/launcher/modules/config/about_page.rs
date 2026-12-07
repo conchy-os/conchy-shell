@@ -42,7 +42,14 @@ fn about_form(form: &mut Form, info: &SystemInfo, cx: &App) {
     rows::info(form, "Shell", "Conchy Shell");
     rows::info(form, "Display protocol", "Wayland");
 
-    let summary: SharedString = format!(
+    if !info.packages.is_empty() {
+        rows::heading(form, "Components");
+        for pkg in &info.packages {
+            rows::info(form, pkg.pkgname.clone(), pkg.display_value());
+        }
+    }
+
+    let mut summary_text = format!(
         "OS: {}\nKernel: {}\nHost: {}\nCPU: {}\nMemory: {}\nCompositor: {}\nUptime: {}",
         info.os_name,
         info.kernel,
@@ -51,8 +58,14 @@ fn about_form(form: &mut Form, info: &SystemInfo, cx: &App) {
         info.memory,
         info.compositor,
         info.uptime
-    )
-    .into();
+    );
+    if !info.packages.is_empty() {
+        summary_text.push_str("\nPackages:");
+        for pkg in &info.packages {
+            summary_text.push_str(&format!("\n  {} {}", pkg.pkgname, pkg.display_value()));
+        }
+    }
+    let summary: SharedString = summary_text.into();
     rows::heading(form, "Share");
     rows::action(
         form,

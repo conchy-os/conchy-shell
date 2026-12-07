@@ -8,8 +8,8 @@ use std::rc::Rc;
 use futures_signals::signal::{Mutable, Signal};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AvailableSpace, Bounds, Context, DisplayId, Entity, Global,
-    Pixels, PlatformDisplay, Point, Render, Size, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, div, layer_shell::*, point, prelude::*, px, size,
+    Pixels, PlatformDisplay, Point, Render, Size, Window, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, div, layer_shell::*, point, prelude::*, px, size,
 };
 use serde::{Deserialize, Serialize};
 use ui::ActiveTheme;
@@ -546,7 +546,7 @@ impl ShellWindows {
                 size: initial,
             })),
             app_id: Some(format!("conchy-shell-panel-{}", panel_id)),
-            window_background: WindowBackgroundAppearance::Transparent,
+            window_background: crate::gpu_env::window_background_appearance(),
             kind: WindowKind::LayerShell(LayerShellOptions {
                 namespace: config.namespace,
                 layer: Layer::Overlay,

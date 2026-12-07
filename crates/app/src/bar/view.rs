@@ -5,8 +5,8 @@
 use futures::StreamExt;
 use futures_signals::signal::SignalExt;
 use gpui::{
-    AnyElement, App, Bounds, Context, DisplayId, Size, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, layer_shell::*, point, prelude::*, px,
+    AnyElement, App, Bounds, Context, DisplayId, Size, Window, WindowBounds, WindowKind,
+    WindowOptions, layer_shell::*, point, prelude::*, px,
 };
 use ui::ActiveTheme;
 use ui::patterns::{BarSegment, BarShape, BarSurface};
@@ -196,7 +196,7 @@ pub fn window_options(
             size: window_size,
         })),
         app_id: Some("conchy-shell-bar".to_string()),
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: crate::gpu_env::window_background_appearance(),
         kind: WindowKind::LayerShell(LayerShellOptions {
             namespace: "bar".to_string(),
             layer: Layer::Top,
@@ -258,6 +258,7 @@ pub fn open_with_config(display_id: Option<DisplayId>, cx: &mut App) -> bool {
         Ok(_) => true,
         Err(err) => {
             tracing::warn!("Failed to open bar window: {}", err);
+            crate::gpu_env::report_gpu_open_failure("bar", &err);
             false
         }
     }

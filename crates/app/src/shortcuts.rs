@@ -339,33 +339,57 @@ impl Shortcuts {
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
+    layer_dirs: Vec<PathBuf>,
 }
 
 impl Store {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        Self {
+            dir: dir.into(),
+            layer_dirs: Vec::new(),
+        }
     }
 
     pub fn standard() -> anyhow::Result<Self> {
-        Ok(Self::new(config_dir()?))
+        Ok(Self {
+            dir: config_dir()?,
+            layer_dirs: vec![
+                services::wm_config::defaults_dir(),
+                services::wm_config::system_dir(),
+            ],
+        })
     }
 
     pub fn wm_path(&self) -> PathBuf {
         self.dir.join(WM_FILE)
     }
 
+    fn wm_layers(&self) -> Vec<PathBuf> {
+        let mut paths: Vec<PathBuf> = self.layer_dirs.iter().map(|d| d.join(WM_FILE)).collect();
+        paths.push(self.wm_path());
+        paths
+    }
+
     pub fn shortcuts_path(&self) -> PathBuf {
         self.dir.join(SHORTCUTS_FILE)
     }
 
-    /// The binds in effect: `shortcuts.kdl` if it has a `binds` block, else `wm.kdl`.
+    /// The binds in effect: `shortcuts.kdl` if it has a `binds` block, else merged `wm.kdl` layers.
     pub fn load(&self) -> anyhow::Result<Shortcuts> {
         if let Some(binds) = read_binds(&self.shortcuts_path())? {
             return Ok(Shortcuts { binds, owned: true });
         }
-        let binds = read_binds(&self.wm_path())?.unwrap_or_default();
+        let mut merged: Vec<Bind> = Vec::new();
+        for layer in self.wm_layers() {
+            if let Some(binds) = read_binds(&layer)? {
+                for bind in binds {
+                    merged.retain(|existing| !same_key(&existing.key, &bind.key));
+                    merged.push(bind);
+                }
+            }
+        }
         Ok(Shortcuts {
-            binds,
+            binds: merged,
             owned: false,
         })
     }
@@ -442,12 +466,14 @@ fn read_binds(path: &Path) -> anyhow::Result<Option<Vec<Bind>>> {
 /// Does `wm.kdl` pull in other files? Their binds are not visible here, and they
 /// are replaced once `shortcuts.kdl` has binds.
 pub fn wm_has_includes(store: &Store) -> bool {
-    let Ok(text) = fs::read_to_string(store.wm_path()) else {
-        return false;
-    };
-    // A file this parser cannot read may well have includes; assume so.
-    text.parse::<KdlDocument>().map_or(true, |doc| {
-        doc.nodes().iter().any(|n| n.name().value() == "include")
+    store.wm_layers().into_iter().any(|path| {
+        let Ok(text) = fs::read_to_string(path) else {
+            return false;
+        };
+        // A file this parser cannot read may well have includes; assume so.
+        text.parse::<KdlDocument>().map_or(true, |doc| {
+            doc.nodes().iter().any(|n| n.name().value() == "include")
+        })
     })
 }
 
@@ -754,5 +780,36 @@ binds {
         assert_eq!(tap.prop("allow-inhibiting"), None);
         tap.set_works_in_fullscreen(true);
         assert!(tap.works_in_fullscreen());
+    }
+
+    #[test]
+    fn loads_layered_wm_binds_when_user_files_do_not_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let def = dir.path().join("defaults");
+        let usr = dir.path().join("user");
+        fs::create_dir_all(&def).unwrap();
+        fs::write(
+            def.join(WM_FILE),
+            "binds {\n    Mod+Return { spawn \"alacritty\"; }\n    Mod+D { spawn \"fuzzel\"; }\n}\n",
+        )
+        .unwrap();
+        fs::create_dir_all(&usr).unwrap();
+        fs::write(
+            usr.join(WM_FILE),
+            "binds {\n    Mod+D { spawn \"conchy-shell\" \"toggle-launcher\"; }\n}\n",
+        )
+        .unwrap();
+
+        let store = Store {
+            dir: usr,
+            layer_dirs: vec![def],
+        };
+        let shortcuts = store.load().unwrap();
+        assert!(!shortcuts.owned);
+        assert_eq!(shortcuts.binds.len(), 2);
+        assert_eq!(
+            shortcuts.find("Mod+D").unwrap().action,
+            r#"spawn "conchy-shell" "toggle-launcher""#
+        );
     }
 }

@@ -28,6 +28,16 @@ const CONFIG_KEYS: &[&str] = &[
     "watch_theme",
 ];
 
+/// Factory defaults directory (`$CONCHY_DEFAULTS_DIR` or `/usr/share/conchy/defaults`).
+pub(crate) fn defaults_dir() -> PathBuf {
+    services::wm_config::defaults_dir()
+}
+
+/// System-wide configuration directory (`$CONCHY_SYSTEM_CONFIG_DIR` or `/etc/conchy`).
+pub(crate) fn system_config_dir() -> PathBuf {
+    services::wm_config::system_dir()
+}
+
 /// Directory holding every file the shell reads or writes.
 pub(crate) fn config_dir() -> anyhow::Result<PathBuf> {
     let base = config_home()?;
@@ -71,8 +81,8 @@ fn legacy_paths() -> anyhow::Result<Vec<PathBuf>> {
     ])
 }
 
-/// Load `shell.kdl`, writing the defaults when there is none yet. Startup
-/// only: on a reload an absent file is a save in flight, see [`load`].
+/// Load layered `shell.kdl` (`defaults` -> `/etc/conchy` -> user) without writing
+/// a full copy of defaults into `~/.config/conchy/shell.kdl` on startup.
 pub fn load_or_create() -> anyhow::Result<Config> {
     let path = config_path()?;
     if let Err(err) = migrate_legacy(&path) {
@@ -81,27 +91,85 @@ pub fn load_or_create() -> anyhow::Result<Config> {
             path.display()
         );
     }
-    match parse_config(&path)? {
-        Some(config) => Ok(config),
-        None => {
-            let config = Config::default();
-            write_kdl(&path, &config)?;
-            Ok(config)
-        }
-    }
+    load()
 }
 
-/// Load `shell.kdl`. An absent file is an error, not the defaults: editors
-/// that save by rename leave it missing for a moment, and applying the
-/// defaults then would silently move the bar and drop every setting.
+/// Load effective `shell.kdl` layered from `/usr/share/conchy/defaults/shell.kdl`,
+/// `/etc/conchy/shell.kdl`, and `~/.config/conchy/shell.kdl`.
 pub fn load() -> anyhow::Result<Config> {
     let path = config_path()?;
-    parse_config(&path)?.ok_or_else(|| anyhow!("{} does not exist", path.display()))
+    let layers = [
+        defaults_dir().join("shell.kdl"),
+        system_config_dir().join("shell.kdl"),
+        path,
+    ];
+    load_config_layers(&layers)
+}
+
+/// Load only factory + system `shell.kdl` defaults without user overrides.
+fn load_config_layers(layers: &[PathBuf]) -> anyhow::Result<Config> {
+    let mut merged: Option<KdlDocument> = None;
+    for layer in layers {
+        if !layer.exists() {
+            continue;
+        }
+        let raw = fs::read_to_string(layer)
+            .with_context(|| format!("Failed to read {}", layer.display()))?;
+        let doc =
+            parse_document(&raw).with_context(|| format!("Failed to parse {}", layer.display()))?;
+        match &mut merged {
+            Some(base) => conchy_config::merge_documents_mut(base, &doc),
+            None => merged = Some(doc),
+        }
+    }
+    let Some(mut doc) = merged else {
+        return Ok(Config::default());
+    };
+    doc.nodes_mut()
+        .retain(|node| CONFIG_KEYS.contains(&node.name().value()));
+    Ok(toml::Value::Table(codec::decode(&doc)?).try_into()?)
+}
+
+/// Read and layer a KDL file (`defaults` -> `/etc/conchy` -> `user_path`) into `T`.
+pub(super) fn load_layered_kdl<T: DeserializeOwned>(
+    file_name: &str,
+    user_path: &Path,
+) -> anyhow::Result<Option<T>> {
+    if !user_path.exists()
+        && let Some(migrated) = migrate_sibling_toml::<T>(user_path)?
+    {
+        return Ok(Some(migrated));
+    }
+    let layers = [
+        defaults_dir().join(file_name),
+        system_config_dir().join(file_name),
+        user_path.to_path_buf(),
+    ];
+    let mut merged: Option<KdlDocument> = None;
+    for layer in &layers {
+        if !layer.exists() {
+            continue;
+        }
+        let raw = fs::read_to_string(layer)
+            .with_context(|| format!("Failed to read {}", layer.display()))?;
+        let doc =
+            parse_document(&raw).with_context(|| format!("Failed to parse {}", layer.display()))?;
+        match &mut merged {
+            Some(base) => conchy_config::merge_documents_mut(base, &doc),
+            None => merged = Some(doc),
+        }
+    }
+    let Some(doc) = merged else {
+        return Ok(None);
+    };
+    let parsed = toml::Value::Table(codec::decode(&doc)?).try_into()?;
+    Ok(Some(parsed))
 }
 
 /// [`parse_kdl`] for `shell.kdl`, which may carry nodes meant for other
 /// readers (the template `conchy-config` writes has a `panel`): only the
 /// shell's own sections are read.
+#[allow(dead_code)]
 pub(super) fn parse_config(path: &Path) -> anyhow::Result<Option<Config>> {
     if !path.exists() {
         return Ok(None);
@@ -396,5 +464,42 @@ mod tests {
             toml::Value::try_from(&before).unwrap(),
             "{kdl}"
         );
+    }
+
+    #[test]
+    fn layered_shell_defaults_merge_without_writing_user_file() {
+        let root =
+            std::env::temp_dir().join(format!("conchy-shell-layered-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let defaults = root.join("defaults");
+        let system = root.join("system");
+        let user_dir = root.join("user");
+        fs::create_dir_all(&defaults).unwrap();
+        fs::create_dir_all(&user_dir).unwrap();
+
+        let def_shell = defaults.join("shell.kdl");
+        let usr_shell = user_dir.join("shell.kdl");
+        fs::write(
+            &def_shell,
+            "bar {\n    position \"bottom\"\n    size 40\n}\n",
+        )
+        .unwrap();
+
+        let cfg = load_config_layers(&[
+            def_shell.clone(),
+            system.join("shell.kdl"),
+            usr_shell.clone(),
+        ])
+        .unwrap();
+        assert_eq!(format!("{:?}", cfg.bar.position), "Bottom");
+        assert_eq!(cfg.bar.size, 40.0);
+        assert!(!usr_shell.exists());
+
+        fs::write(&usr_shell, "bar {\n    size 48\n}\n").unwrap();
+        let cfg = load_config_layers(&[def_shell, system.join("shell.kdl"), usr_shell]).unwrap();
+        assert_eq!(format!("{:?}", cfg.bar.position), "Bottom");
+        assert_eq!(cfg.bar.size, 48.0);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

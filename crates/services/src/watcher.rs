@@ -25,8 +25,17 @@ impl FileWatcher {
 }
 
 fn watch_file(path: PathBuf, tx: mpsc::UnboundedSender<()>) -> anyhow::Result<()> {
-    let mut inotify = Inotify::init()?;
     let (watch_dir, watch_name) = watch_target(&path)?;
+    // On a clean profile, ~/.config/conchy may not exist yet; wait until a write creates it
+    // instead of exiting the watcher on startup with ENOENT.
+    while !watch_dir.exists() {
+        if tx.is_closed() {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
+
+    let mut inotify = Inotify::init()?;
 
     inotify.watches().add(
         watch_dir,

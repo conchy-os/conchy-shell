@@ -14,8 +14,7 @@ use conchy_portal_proto::response;
 use futures::channel::oneshot;
 use gpui::{
     AnyWindowHandle, App, Bounds, Context, FocusHandle, Focusable, Global, KeyDownEvent, Render,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div,
-    layer_shell::*, point, prelude::*, px,
+    Window, WindowBounds, WindowKind, WindowOptions, div, layer_shell::*, point, prelude::*, px,
 };
 use ui::{
     ActiveTheme, Button, ButtonCommon, ButtonStyle, Checkbox, Clickable, Color, Label, LabelCommon,
@@ -149,7 +148,7 @@ pub(crate) fn overlay_options(namespace: &str, app_id: &str, cx: &App) -> Window
             size,
         })),
         app_id: Some(app_id.to_string()),
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: crate::gpu_env::window_background_appearance(),
         kind: WindowKind::LayerShell(LayerShellOptions {
             namespace: namespace.to_string(),
             layer: Layer::Overlay,

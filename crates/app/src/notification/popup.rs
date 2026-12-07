@@ -9,8 +9,8 @@ use futures_signals::signal::SignalExt;
 use futures_util::StreamExt;
 use gpui::{
     AnyElement, AnyWindowHandle, App, Bounds, Context, DisplayId, Entity, MouseButton, Point,
-    Render, Size, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div,
-    layer_shell::*, point, prelude::*, px, relative, size,
+    Render, Size, Window, WindowBounds, WindowKind, WindowOptions, div, layer_shell::*, point,
+    prelude::*, px, relative, size,
 };
 use services::{Notification, NotificationCommand, NotificationSubscriber};
 use ui::patterns::{PanelSurface, surface_radius};
@@ -281,7 +281,7 @@ fn popup_window_options(
             size: Size::new(px(config.popup_width), px(config.popup_height)),
         })),
         app_id: Some("conchy-shell-notification-popup".to_string()),
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: crate::gpu_env::window_background_appearance(),
         kind: WindowKind::LayerShell(LayerShellOptions {
             namespace: "notification-popup".to_string(),
             layer: Layer::Overlay,

@@ -14,9 +14,8 @@ use std::time::Duration;
 
 use futures_signals::signal::SignalExt;
 use gpui::{
-    AnyWindowHandle, App, Bounds, Context, Entity, Point, Render, Size, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, layer_shell::*,
-    prelude::*, px,
+    AnyWindowHandle, App, Bounds, Context, Entity, Point, Render, Size, Window, WindowBounds,
+    WindowKind, WindowOptions, div, layer_shell::*, prelude::*, px,
 };
 use ui::patterns::OsdIndicator;
 use ui::{ActiveTheme, IconName, Spacing};
@@ -138,7 +137,7 @@ fn window_options(position: OsdPosition) -> WindowOptions {
             size: Size::new(px(w), px(h)),
         })),
         app_id: Some("conchy-shell-osd".to_string()),
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: crate::gpu_env::window_background_appearance(),
         kind: WindowKind::LayerShell(LayerShellOptions {
             namespace: "osd".to_string(),
             layer: Layer::Overlay,

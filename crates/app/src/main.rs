@@ -20,6 +20,7 @@ pub mod config;
 pub mod control_center;
 pub mod dock;
 pub(crate) mod frame;
+pub(crate) mod gpu_env;
 pub mod icons;
 mod ipc;
 mod keybinds;
@@ -56,6 +57,8 @@ async fn main() {
     let Some(ipc) = IpcSubscriber::init(&args) else {
         return;
     };
+
+    gpu_env::log_startup_mode();
 
     // Super opens the launcher, out of the box. Only the daemon gets here, so this
     // runs once per session and never from a `toggle-launcher` key press.

@@ -1,6 +1,6 @@
 use gpui::{
-    App, Bounds, DisplayId, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
-    layer_shell::*, point, prelude::*, px,
+    App, Bounds, DisplayId, WindowBounds, WindowKind, WindowOptions, layer_shell::*, point,
+    prelude::*, px,
 };
 
 use futures::StreamExt;
@@ -55,7 +55,7 @@ fn window_options(display_id: Option<DisplayId>, cx: &App) -> WindowOptions {
             size: window_size,
         })),
         app_id: Some("conchy-shell-dock".to_string()),
-        window_background: WindowBackgroundAppearance::Transparent,
+        window_background: crate::gpu_env::window_background_appearance(),
         kind: WindowKind::LayerShell(LayerShellOptions {
             namespace: "dock".to_string(),
             layer: Layer::Top,
@@ -81,6 +81,7 @@ fn open_with_config(display_id: Option<DisplayId>, cx: &mut App) -> bool {
         Ok(_) => true,
         Err(err) => {
             tracing::warn!("Failed to open dock window: {err}");
+            crate::gpu_env::report_gpu_open_failure("dock", &err);
             false
         }
     }
