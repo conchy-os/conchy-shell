@@ -1,29 +1,228 @@
-// Conchy OS Desktop Shell Configuration (~/.config/conchy/shell.kdl)
-// Managed reactively by conchy-config daemon (org.conchy.Config)
+// Conchy OS Desktop Shell Factory Defaults (/usr/share/conchy/defaults/shell.kdl)
+// Managed reactively via conchy-config / ~/.config/conchy/shell.kdl overrides.
 
 bar {
+    size 32.0
     position "top"
-    height 32
-    background "#1a1b26"
-    foreground "#c0caf5"
-    accent "#7aa2f7"
-    urgent "#f7768e"
+    style "floating"
+    floating {
+        gap 8.0
+    }
+    frame {
+        thickness 6.0
+    }
+    segments {}
+    show_border true
+    widget_background true
+    widget_border true
+    widget_stretch false
+    start "LauncherBtn" "Workspaces" "SysInfo"
+    (list)center "ActiveWindow"
+    end "Clock" "Mpris" "Notifications" "Systray" "KeyboardLayout" "Settings"
+    modules {
+        clock {
+            format_horizontal "%d/%m/%Y %H:%M:%S"
+            format_vertical "%H\n%M\n%S"
+        }
+        battery {
+            show_icon true
+            show_percentage true
+        }
+        workspaces {
+            show_icons true
+            show_numbers true
+        }
+        tray {}
+        sysinfo {
+            show_cpu true
+            show_memory true
+            show_temp false
+        }
+        mpris {
+            show_cover true
+            max_width 220.0
+        }
+        active_window {
+            max_length 64
+            show_app_icon true
+            idle_format_horizontal "%a, %d %b %Y"
+            idle_format_vertical "%d\n%m"
+        }
+        keyboard_layout {
+            show_flag false
+        }
+        launcher_btn {}
+        settings {}
+    }
 }
-
-font {
-    family "JetBrains Mono"
-    size 11.0
+launcher {
+    width 600.0
+    height 450.0
+    centered true
+    margin_top 100.0
+    margin_right 0.0
+    margin_bottom 0.0
+    margin_left 0.0
+    modules {
+        apps {
+            prefix "@"
+        }
+        shell {
+            prefix "$"
+            terminal ""
+        }
+        web {
+            prefix "!"
+            providers {
+                - {
+                    shebang "ddg"
+                    name "DuckDuckGo"
+                    url "https://duckduckgo.com/?q={query}"
+                    default true
+                }
+                - {
+                    shebang "g"
+                    name "Google"
+                    url "https://www.google.com/search?q={query}"
+                    default false
+                }
+                - {
+                    shebang "yt"
+                    name "YouTube"
+                    url "https://www.youtube.com/results?search_query={query}"
+                    default false
+                }
+                - {
+                    shebang "gh"
+                    name "GitHub"
+                    url "https://github.com/search?q={query}"
+                    default false
+                }
+                - {
+                    shebang "nix"
+                    name "Nixpkgs"
+                    url "https://search.nixos.org/packages?query={query}"
+                    default false
+                }
+                - {
+                    shebang "w"
+                    name "Wikipedia"
+                    url "https://en.wikipedia.org/wiki/Special:Search?search={query}"
+                    default false
+                }
+                - {
+                    shebang "rs"
+                    name "crates.io"
+                    url "https://crates.io/search?q={query}"
+                    default false
+                }
+                - {
+                    shebang "r"
+                    name "Reddit"
+                    url "https://www.reddit.com/search?q={query}"
+                    default false
+                }
+            }
+        }
+        wallpaper {
+            prefix ";wp"
+            directory "~/Pictures/Wallpapers"
+            columns 3
+            matugen true
+            matugen_scheme "scheme-tonal-spot"
+            auto_theme true
+        }
+        themes {
+            prefix "~"
+        }
+        services {
+            prefix ";s"
+        }
+        sysinfo {
+            prefix ";sys"
+        }
+        mpris {
+            prefix ";m"
+        }
+        equalizer {
+            prefix ";equ"
+        }
+        mic {
+            prefix ";mic"
+        }
+        calculator {
+            prefix "="
+        }
+        calendar {
+            prefix ";cal"
+        }
+        clipboard {
+            prefix ";c"
+        }
+        config {
+            prefix ";cfg"
+            width 1080.0
+            height 680.0
+        }
+        help {
+            prefix "?"
+        }
+    }
 }
-
-clock {
-    format "%Y-%m-%d %H:%M"
+osd {
+    enabled true
+    position "right"
 }
-
-widgets {
-    workspaces true
-    window-title true
-    cpu true
-    memory true
-    battery true
-    tray true
+notification {
+    center_width 420.0
+    center_height 540.0
+    popup_position "top-right"
+    popup_width 360.0
+    popup_height 320.0
+    popup_margin_top 0.0
+    popup_margin_right 0.0
+    popup_margin_bottom 0.0
+    popup_margin_left 0.0
+    popup_stack_limit 16
+    popup_card_collapsed_height 92.0
+    popup_card_expanded_height 170.0
+    icons {}
 }
+control_center {
+    power_actions {
+        sleep "loginctl suspend 2>/dev/null || zzz 2>/dev/null || systemctl suspend"
+        reboot "loginctl reboot 2>/dev/null || reboot 2>/dev/null || systemctl reboot"
+        poweroff "loginctl poweroff 2>/dev/null || poweroff 2>/dev/null || systemctl poweroff"
+    }
+}
+dock {
+    enabled true
+    position "bottom"
+    style "floating"
+    stretch false
+    align "center"
+    launcher false
+    reserve_space false
+    monitors "primaryonly"
+    visibility "intelligent-hide"
+    hover_effect "lift"
+    icon_size 40.0
+    (list)pinned
+}
+frame {
+    enabled false
+    thickness 6.0
+}
+panels {
+    close_on_click_outside true
+}
+night_light {
+    enabled false
+    temperature 4000
+    schedule "off"
+    start_time "21:00"
+    end_time "07:00"
+}
+services {}
+watch_config true
+watch_theme true

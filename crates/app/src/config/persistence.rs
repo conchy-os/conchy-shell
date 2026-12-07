@@ -502,4 +502,20 @@ mod tests {
 
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn bundled_shell_kdl_parses_cleanly() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+        let shell_kdl = manifest_dir.join("shell.kdl");
+        let parsed = load_config_layers(std::slice::from_ref(&shell_kdl)).unwrap_or_else(|err| {
+            panic!("{} failed to parse: {err:#}", shell_kdl.display());
+        });
+        assert_eq!(parsed.bar.size, Config::default().bar.size);
+
+        let theme_kdl = manifest_dir.join("theme.kdl");
+        let theme: Option<ui::StoredTheme> = parse_kdl(&theme_kdl).unwrap_or_else(|err| {
+            panic!("{} failed to parse: {err:#}", theme_kdl.display());
+        });
+        assert!(theme.is_some());
+    }
 }
