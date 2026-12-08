@@ -292,6 +292,7 @@ async fn fetch_network_data(conn: &Connection) -> anyhow::Result<NetworkData> {
 
     let wifi_enabled = nm.wireless_enabled().await?;
     let connectivity = nm.connectivity().await?.into();
+    let metered = is_metered_nm(nm.metered().await.unwrap_or(0));
     let active_connections = nm.active_connections().await?;
     let wireless_access_points = nm.wireless_access_points().await?;
     let network_statistics = nm.network_statistics().await?;
@@ -300,6 +301,7 @@ async fn fetch_network_data(conn: &Connection) -> anyhow::Result<NetworkData> {
     Ok(NetworkData {
         wifi_enabled,
         connectivity,
+        metered,
         active_connections,
         wireless_access_points,
         network_statistics,
@@ -349,6 +351,23 @@ async fn run_listener(
                 if let Ok(value) = val.get().await {
                     data.lock_mut().connectivity = value.into();
                     debug!("Connectivity changed: {:?}", value);
+                }
+                false
+            }
+        })
+        .boxed();
+
+    // Stream for metered status changes
+    let data_metered = data.clone();
+    let metered_changed = nm
+        .receive_metered_changed()
+        .await
+        .then(move |val| {
+            let data = data_metered.clone();
+            async move {
+                if let Ok(value) = val.get().await {
+                    data.lock_mut().metered = is_metered_nm(value);
+                    debug!("Network metered changed: {:?}", value);
                 }
                 false
             }
@@ -596,6 +615,7 @@ async fn run_listener(
         events.push(stream);
     }
     events.push(profiles_changed);
+    events.push(metered_changed);
 
     while let Some(topology_changed) = events.next().await {
         if topology_changed {
@@ -604,4 +624,9 @@ async fn run_listener(
     }
 
     anyhow::bail!("network event streams ended")
+}
+
+/// NetworkManager Metered property: `1` = YES, `3` = GUESS_YES.
+pub fn is_metered_nm(value: u32) -> bool {
+    matches!(value, 1 | 3)
 }

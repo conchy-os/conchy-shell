@@ -6,7 +6,7 @@
 //! Each widget directory exposes a [`BarWidgetDescriptor`]; `mod.rs` lists
 //! them once.
 
-use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, Window};
+use gpui::{AnyElement, App, AppContext, Context, Empty, Entity, IntoElement, Window};
 use ui::IconName;
 use ui::patterns::BarChip;
 
@@ -45,6 +45,10 @@ pub(crate) trait BarWidget: Sized + 'static {
 
     fn shell(&self) -> BarWidgetShell {
         BarWidgetShell::Standard
+    }
+
+    fn is_visible(&self, _cx: &App) -> bool {
+        true
     }
 }
 
@@ -102,7 +106,7 @@ pub(crate) fn boxed<W: BarWidget>(
 /// A widget entity with its type erased, so one host type serves them all.
 pub(crate) trait DynWidget {
     fn render(&self, ctx: &BarCtx, window: &mut Window, cx: &mut App) -> AnyElement;
-    fn chrome(&self, cx: &App) -> (BarWidgetShell, bool);
+    fn chrome(&self, cx: &App) -> (BarWidgetShell, bool, bool);
     /// Re-render the host when the widget notifies; the widget is not a view.
     fn observe(&self, cx: &mut Context<WidgetHost>);
 }
@@ -118,9 +122,13 @@ impl<W: BarWidget> DynWidget for Entity<W> {
         })
     }
 
-    fn chrome(&self, cx: &App) -> (BarWidgetShell, bool) {
+    fn chrome(&self, cx: &App) -> (BarWidgetShell, bool, bool) {
         let widget = self.read(cx);
-        (widget.shell(), widget.is_interactive())
+        (
+            widget.shell(),
+            widget.is_interactive(),
+            widget.is_visible(cx),
+        )
     }
 
     fn observe(&self, cx: &mut Context<WidgetHost>) {
@@ -146,7 +154,10 @@ impl WidgetHost {
 impl gpui::Render for WidgetHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ctx = self.ctx.clone();
-        let (shell, interactive) = self.widget.chrome(cx);
+        let (shell, interactive, visible) = self.widget.chrome(cx);
+        if !visible {
+            return Empty.into_any_element();
+        }
         let content = self.widget.render(&ctx, window, cx);
         BarChip::new(content)
             .vertical(ctx.vertical)

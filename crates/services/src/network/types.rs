@@ -324,6 +324,8 @@ pub struct NetworkData {
     pub wireless_access_points: Vec<AccessPoint>,
     /// Current connectivity state.
     pub connectivity: ConnectivityState,
+    /// Whether the active network connection is metered (`NM_METERED_YES` or `GUESS_YES`).
+    pub metered: bool,
     /// Network traffic statistics per device.
     pub network_statistics: Vec<NetworkStatistics>,
     /// A WiFi scan was requested and has not reported back yet.
@@ -341,6 +343,7 @@ impl Default for NetworkData {
             active_connections: Vec::new(),
             wireless_access_points: Vec::new(),
             connectivity: ConnectivityState::Unknown,
+            metered: false,
             network_statistics: Vec::new(),
             scanning: false,
             vpn_profiles: Vec::new(),

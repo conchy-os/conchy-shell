@@ -109,13 +109,39 @@ pub enum LocalSlot {
     ConfigError,
     ThemeError,
     ConfigWriteError,
+    SnapshotBoot,
+    UpdatesAvailable,
+    SessionRestorePrompt,
 }
 
 impl LocalSlot {
+    const ALL: [Self; 6] = [
+        Self::ConfigError,
+        Self::ThemeError,
+        Self::ConfigWriteError,
+        Self::SnapshotBoot,
+        Self::UpdatesAvailable,
+        Self::SessionRestorePrompt,
+    ];
+
     /// Slot ids count down from the top of the range and the daemon's count up
     /// from 1, so the two can never meet.
     fn id(self) -> u32 {
         u32::MAX - self as u32
+    }
+
+    fn from_id(id: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.id() == id)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct LocalActionBus(tokio::sync::broadcast::Sender<(LocalSlot, String)>);
+
+impl Default for LocalActionBus {
+    fn default() -> Self {
+        let (tx, _) = tokio::sync::broadcast::channel(32);
+        Self(tx)
     }
 }
 
@@ -140,6 +166,7 @@ pub struct NotificationSubscriber {
     core: crate::ServiceCore<NotificationData, NotificationCommand>,
     /// Expiry timers wait while set.
     popups_held: Arc<watch::Sender<bool>>,
+    local_actions: LocalActionBus,
 }
 
 impl std::ops::Deref for NotificationSubscriber {
@@ -183,14 +210,26 @@ impl NotificationSubscriber {
     /// It stays until dismissed: an error the user has not read yet is worth
     /// more than a tidy popup stack.
     pub fn post_local(&self, slot: LocalSlot, summary: String, body: String) {
+        self.post_local_actions(slot, summary, body, Vec::new());
+    }
+
+    /// Post a persistent local notification with interactive action buttons (`(key, label)`).
+    pub fn post_local_actions(
+        &self,
+        slot: LocalSlot,
+        summary: String,
+        body: String,
+        actions: Vec<(String, String)>,
+    ) {
         let id = slot.id();
         let notification = Notification {
             id,
-            app_name: "GPUi Shell".to_string(),
+            app_name: "Conchy Shell".to_string(),
             summary,
             body,
             urgency: 2,
             timeout_ms: 0,
+            actions,
             timestamp_ms: Utc::now().timestamp_millis(),
             ..Notification::default()
         };
@@ -204,6 +243,10 @@ impl NotificationSubscriber {
             data.popup_ids.insert(0, id);
         }
         data.recompute_unread();
+    }
+
+    pub fn subscribe_local_actions(&self) -> tokio::sync::broadcast::Receiver<(LocalSlot, String)> {
+        self.local_actions.0.subscribe()
     }
 
     /// Drop a slot's notification, once whatever it complained about is fixed.
@@ -264,6 +307,29 @@ impl NotificationSubscriber {
                     }
                 }
                 self.popups_held.send_replace(held);
+            }
+            NotificationCommand::InvokeAction(id, action_key)
+                if LocalSlot::from_id(id).is_some() =>
+            {
+                if let Some(slot) = LocalSlot::from_id(id) {
+                    let _ = self.local_actions.0.send((slot, action_key));
+                }
+                remove_notification(&self.data, id);
+            }
+            NotificationCommand::Activate(id) if LocalSlot::from_id(id).is_some() => {
+                if let Some(slot) = LocalSlot::from_id(id) {
+                    let default_key = self
+                        .data
+                        .lock_ref()
+                        .notifications
+                        .iter()
+                        .find(|n| n.id == id)
+                        .and_then(|n| n.actions.first().map(|(k, _)| k.clone()));
+                    if let Some(k) = default_key {
+                        let _ = self.local_actions.0.send((slot, k));
+                    }
+                }
+                remove_notification(&self.data, id);
             }
             command if !self.lifecycle.is_up() => {
                 for id in self.target_ids(&command) {
@@ -765,10 +831,11 @@ impl NotificationServer {
 /// it hands out, so counting from 1 again would quietly delete old entries.
 /// Local slot ids live at the top of the range and are skipped.
 fn first_free_id(data: &NotificationData) -> u32 {
-    let lowest_slot = LocalSlot::ConfigError
-        .id()
-        .min(LocalSlot::ThemeError.id())
-        .min(LocalSlot::ConfigWriteError.id());
+    let lowest_slot = LocalSlot::ALL
+        .into_iter()
+        .map(LocalSlot::id)
+        .min()
+        .unwrap_or(u32::MAX);
     data.notifications
         .iter()
         .map(|n| n.id)
@@ -1097,5 +1164,24 @@ mod tests {
             }
         }
         assert_eq!(first_free_id(&notifications.get()), 8);
+    }
+
+    #[test]
+    fn local_slot_actions_dispatch_even_when_daemon_offline() {
+        let notifications = NotificationSubscriber::new();
+        let mut rx = notifications.subscribe_local_actions();
+        notifications.post_local_actions(
+            LocalSlot::SnapshotBoot,
+            "Snapshot Boot".into(),
+            "Booted from snapshot #5".into(),
+            vec![("rollback".into(), "Rollback".into())],
+        );
+        let id = LocalSlot::SnapshotBoot.id();
+        notifications.dispatch(NotificationCommand::InvokeAction(id, "rollback".into()));
+        assert_eq!(
+            rx.try_recv().unwrap(),
+            (LocalSlot::SnapshotBoot, "rollback".into())
+        );
+        assert!(notifications.get().notifications.is_empty());
     }
 }

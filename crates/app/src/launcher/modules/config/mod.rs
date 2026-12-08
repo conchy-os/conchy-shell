@@ -15,6 +15,7 @@ mod bluetooth_detail;
 pub mod bluetooth_page;
 mod change_queue;
 mod config_page;
+mod session_restore_page;
 // Every launcher module keeps its settings in `config.rs`, this one included.
 #[allow(clippy::module_inception)]
 pub mod config;

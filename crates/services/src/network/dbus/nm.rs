@@ -61,6 +61,10 @@ pub trait NetworkManager {
     #[zbus(property)]
     fn connectivity(&self) -> zbus::Result<u32>;
 
+    /// Metered property (`1` = YES, `3` = GUESS_YES).
+    #[zbus(property)]
+    fn metered(&self) -> zbus::Result<u32>;
+
     /// Devices property.
     #[zbus(property)]
     fn devices(&self) -> zbus::Result<Vec<zbus::zvariant::OwnedObjectPath>>;

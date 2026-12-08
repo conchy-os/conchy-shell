@@ -116,6 +116,7 @@ pub(crate) struct Services {
     pub privacy: services::PrivacySubscriber,
     pub sysinfo: services::SysInfoSubscriber,
     pub tray: services::TraySubscriber,
+    pub updates: services::UpdatesSubscriber,
     pub upower: services::UPowerSubscriber,
     pub vpnx: services::VpnxSubscriber,
     pub wallpaper: services::WallpaperSubscriber,
@@ -156,6 +157,8 @@ pub(crate) async fn init_services() -> anyhow::Result<Services> {
     let compositor = services::CompositorSubscriber::new().await?;
     tracing::info!("Connected to the compositor in {:?}", started.elapsed());
 
+    let notification = services::NotificationSubscriber::new();
+    let updates = services::UpdatesSubscriber::new(Some(notification.clone()));
     Ok(Services {
         applications: services::ApplicationsService::new(),
         audio: services::AudioSubscriber::new(),
@@ -168,10 +171,11 @@ pub(crate) async fn init_services() -> anyhow::Result<Services> {
         mpris: services::MprisSubscriber::new(),
         network: services::NetworkSubscriber::new(),
         night_light: services::NightLightSubscriber::new(),
-        notification: services::NotificationSubscriber::new(),
+        notification,
         privacy: services::PrivacySubscriber::new(),
         sysinfo: services::SysInfoSubscriber::new(),
         tray: services::TraySubscriber::new(),
+        updates,
         upower: services::UPowerSubscriber::new(),
         vpnx: services::VpnxSubscriber::new(),
         wallpaper: services::WallpaperSubscriber::new(),
@@ -364,6 +368,11 @@ impl AppState {
         let service = &Self::services(cx).tray;
         service.ensure_started();
         service
+    }
+
+    #[inline(always)]
+    pub fn updates(cx: &App) -> &services::UpdatesSubscriber {
+        &Self::services(cx).updates
     }
 
     #[inline(always)]

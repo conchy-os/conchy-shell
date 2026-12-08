@@ -33,10 +33,12 @@ pub mod polkit;
 pub mod privacy;
 pub mod process;
 pub mod pwutil;
+pub mod snapshots;
 pub mod status;
 pub mod sysinfo;
 pub mod themes;
 pub mod tray;
+pub mod updates;
 pub mod upower;
 pub mod vpnx;
 pub mod wallpaper;
@@ -83,6 +85,7 @@ pub use notification::{
 };
 pub use privacy::{ApplicationNode, Media, PrivacyData, PrivacySubscriber};
 pub use process::spawn_reaped;
+pub use snapshots::{SnapshotBootInfo, SnapshotItem};
 pub use status::ServiceStatus;
 pub use sysinfo::{DiskInfo, NetworkInfo, SysInfoData, SysInfoSubscriber};
 pub use themes::{
@@ -92,6 +95,7 @@ pub use themes::{
 pub use tray::{
     MenuLayout, MenuLayoutProps, TrayCommand, TrayData, TrayIcon, TrayItem, TraySubscriber,
 };
+pub use updates::{PackageUpdate, UpdatesData, UpdatesSubscriber};
 pub use upower::{
     BatteryData, BatteryLevel, BatteryState, ChargeLimit, PowerProfile, UPowerCommand, UPowerData,
     UPowerSubscriber, WarningLevel,

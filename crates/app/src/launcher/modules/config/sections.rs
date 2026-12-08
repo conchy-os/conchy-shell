@@ -23,7 +23,7 @@ use crate::bar::look::Look;
 use crate::bar::modules::{
     self as bar_widgets, ActiveWindowConfig, BarWidgetMeta, BatteryConfig, ClockConfig,
     KeyboardLayoutConfig, MprisConfig as BarMprisConfig, SysInfoConfig as BarSysInfoConfig,
-    TrayConfig, WorkspacesConfig as BarWorkspacesConfig,
+    TrayConfig, UpdatesConfig as BarUpdatesConfig, WorkspacesConfig as BarWorkspacesConfig,
 };
 use crate::config::{Config, FrameConfig};
 use crate::control_center::ControlCenterConfig;
@@ -43,8 +43,10 @@ use crate::launcher::modules::{
     mpris::config::MprisConfig,
     services::config::ServicesConfig,
     shell::config::ShellConfig,
+    snapshots::config::SnapshotsConfig,
     sysinfo::config::SysInfoConfig,
     theme::config::ThemesConfig,
+    updates::config::UpdatesModuleConfig,
     wallpaper::config::{WallpaperConfig, WallpaperScheme},
     web::config::WebConfig,
 };
@@ -424,6 +426,12 @@ fn widget_field(widget: &BarWidgetMeta) -> Option<Field<crate::bar::config::Modu
             |m: &M| &m.keyboard_layout,
             |m: &mut M| &mut m.keyboard_layout,
         ),
+        "Updates" => Field::nested(
+            "updates",
+            label,
+            |m: &M| &m.updates,
+            |m: &mut M| &mut m.updates,
+        ),
         _ => return None,
     };
     Some(field.icon(widget.icon).describe(widget.description))
@@ -553,6 +561,30 @@ impl Editable for KeyboardLayoutConfig {
 
     fn fields() -> Vec<Field<Self>> {
         vec![Field::toggle("show_flag", "Flag", lens!(show_flag))]
+    }
+}
+
+impl Editable for BarUpdatesConfig {
+    fn title() -> &'static str {
+        "Updates"
+    }
+
+    fn fields() -> Vec<Field<Self>> {
+        vec![
+            Field::toggle("show_count", "Update count", lens!(show_count)),
+            Field::toggle(
+                "show_when_empty",
+                "Show when up to date",
+                lens!(show_when_empty),
+            ),
+            Field::integer(
+                "check_interval_hours",
+                "Check interval",
+                lens!(check_interval_hours as f64),
+            )
+            .range(1.0, 24.0)
+            .unit("h"),
+        ]
     }
 }
 
@@ -692,6 +724,18 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.calendar,
             |m: &mut M| &mut m.calendar,
         ),
+        "snapshots" => Field::nested(
+            "snapshots",
+            "Snapshots",
+            |m: &M| &m.snapshots,
+            |m: &mut M| &mut m.snapshots,
+        ),
+        "updates" => Field::nested(
+            "updates",
+            "Updates",
+            |m: &M| &m.updates,
+            |m: &mut M| &mut m.updates,
+        ),
         _ => return None,
     };
     Some(field)
@@ -747,6 +791,8 @@ prefix_only! {
     HelpConfig => "Help",
     WebConfig => "Web",
     CalendarConfig => "Calendar",
+    SnapshotsConfig => "Snapshots",
+    UpdatesModuleConfig => "Updates",
 }
 
 impl Editable for ConfigEditorConfig {
@@ -1314,6 +1360,7 @@ mod tests {
         keys_resolve::<BarMprisConfig>();
         keys_resolve::<ActiveWindowConfig>();
         keys_resolve::<KeyboardLayoutConfig>();
+        keys_resolve::<BarUpdatesConfig>();
         keys_resolve::<LauncherConfig>();
         keys_resolve::<LauncherModulesConfig>();
         keys_resolve::<ShellConfig>();

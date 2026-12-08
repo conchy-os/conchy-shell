@@ -18,6 +18,7 @@ use super::autostart_page::AutostartPage;
 use super::default_apps_page::DefaultAppsPage;
 use super::displays_model::DisplayModel;
 use super::input_model::InputModel;
+use super::session_restore_page::{self, SessionRestorePage};
 use super::{
     about_page, appearance_page, autostart_page, bluetooth_page, default_apps_page, displays_page,
     keyboard_page, mouse_page, network_page, sound_page,
@@ -37,6 +38,7 @@ pub struct System {
     appearance: Entity<AppearanceModel>,
     displays: Entity<DisplayModel>,
     autostart: Entity<AutostartPage>,
+    session_restore: Entity<SessionRestorePage>,
     default_apps: Entity<DefaultAppsPage>,
     about: Rc<SystemInfo>,
 }
@@ -51,6 +53,9 @@ impl System {
         cx.observe(&displays, |_, _, cx| cx.notify()).detach();
         let autostart = cx.new(AutostartPage::new);
         cx.observe(&autostart, |_, _, cx| cx.notify()).detach();
+        let session_restore = cx.new(SessionRestorePage::new);
+        cx.observe(&session_restore, |_, _, cx| cx.notify())
+            .detach();
         let default_apps = cx.new(|cx| DefaultAppsPage::new(cx));
         cx.observe(&default_apps, |_, _, cx| cx.notify()).detach();
 
@@ -66,6 +71,7 @@ impl System {
             appearance,
             displays,
             autostart,
+            session_restore,
             default_apps,
             about: Rc::new(get_system_info()),
         }
@@ -87,6 +93,7 @@ impl System {
             displays_page::item(&self.displays, cx),
             default_apps_page::item(&self.default_apps),
             autostart_page::item(&self.autostart),
+            session_restore_page::item(&self.session_restore),
         ]
     }
 
