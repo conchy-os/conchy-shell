@@ -675,6 +675,30 @@ pub fn font_families() -> FontFamilies {
     }
 }
 
+/// Returns `true` when background blur (`ext-background-effect`) should default to enabled
+/// based on the active GPU renderer (disabled automatically on software renderers).
+pub fn default_blur_for_renderer(adapter_name: Option<&str>, force_software: bool) -> bool {
+    if force_software {
+        return false;
+    }
+    if let Some(name) = adapter_name {
+        let low = name.to_ascii_lowercase();
+        if low.contains("llvmpipe") || low.contains("lavapipe") || low.contains("softpipe") {
+            return false;
+        }
+    }
+    true
+}
+
+/// Checks current environment variables to determine whether background blur should default on.
+pub fn default_blur_enabled() -> bool {
+    let force_soft = std::env::var("LIBGL_ALWAYS_SOFTWARE")
+        .ok()
+        .is_some_and(|v| matches!(v.trim(), "1" | "true" | "TRUE"));
+    let adapter = std::env::var("WGPU_ADAPTER_NAME").ok();
+    default_blur_for_renderer(adapter.as_deref(), force_soft)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -836,5 +860,13 @@ mod tests {
         s.apply(&Change::CursorSize(32));
         assert_eq!(s.monospace_font, Font::new("Mono", 9.0));
         assert_eq!(s.cursor_size, 32);
+    }
+
+    #[test]
+    fn blur_defaults_off_on_software_renderer() {
+        assert!(!default_blur_for_renderer(Some("llvmpipe"), false));
+        assert!(!default_blur_for_renderer(Some("Lavapipe"), false));
+        assert!(!default_blur_for_renderer(None, true));
+        assert!(default_blur_for_renderer(Some("AMD Radeon"), false));
     }
 }

@@ -22,17 +22,32 @@ pub struct PackageUpdate {
     pub kind: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsItem {
+    pub id: String,
+    #[serde(default)]
+    pub date: String,
+    pub title: String,
+    #[serde(default)]
+    pub requires_action: bool,
+    #[serde(default)]
+    pub body: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct CheckOutputJson {
     #[serde(default)]
     updates: Vec<PackageUpdate>,
     #[serde(default)]
+    unread_news: Vec<NewsItem>,
+    #[serde(default, alias = "reboot_recommended")]
     reboot_required: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdatesData {
     pub updates: Vec<PackageUpdate>,
+    pub unread_news: Vec<NewsItem>,
     pub selected: BTreeMap<(String, String), bool>,
     pub checking: bool,
     pub upgrading: bool,
@@ -46,6 +61,10 @@ pub struct UpdatesData {
 impl UpdatesData {
     pub fn total_count(&self) -> usize {
         self.updates.len()
+    }
+
+    pub fn has_blocking_news(&self) -> bool {
+        self.unread_news.iter().any(|n| n.requires_action)
     }
 
     pub fn selected_count(&self) -> usize {
@@ -123,7 +142,7 @@ impl UpdatesSubscriber {
 
         let res = run_check_command().await;
         let count_for_notify = match res {
-            Ok((updates, reboot_hint)) => {
+            Ok((updates, unread_news, reboot_hint)) => {
                 let count = updates.len();
                 let mut guard = self.data.lock_mut();
                 let mut selected = BTreeMap::new();
@@ -133,6 +152,7 @@ impl UpdatesSubscriber {
                     selected.insert(key, prev);
                 }
                 guard.updates = updates;
+                guard.unread_news = unread_news;
                 guard.selected = selected;
                 guard.reboot_required |= reboot_hint;
                 guard.checking = false;
@@ -164,10 +184,49 @@ impl UpdatesSubscriber {
         }
     }
 
+    pub async fn acknowledge_news(&self, id: Option<String>) {
+        let arg = id.unwrap_or_else(|| "all".to_string());
+        let out = Command::new("conchy-update")
+            .args(["--ack-news", &arg])
+            .output()
+            .await;
+        match out {
+            Ok(o) if o.status.success() => {
+                let mut guard = self.data.lock_mut();
+                if arg.eq_ignore_ascii_case("all") {
+                    guard.unread_news.clear();
+                } else {
+                    guard.unread_news.retain(|n| n.id != arg);
+                }
+                guard.last_error = None;
+            }
+            Ok(o) => {
+                let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                let mut guard = self.data.lock_mut();
+                guard.last_error = Some(if err.is_empty() {
+                    format!("conchy-update --ack-news failed with {}", o.status)
+                } else {
+                    err
+                });
+            }
+            Err(e) => {
+                let mut guard = self.data.lock_mut();
+                guard.last_error = Some(format!("conchy-update unavailable: {e}"));
+            }
+        }
+    }
+
     pub async fn upgrade_selected(&self) {
         let (all_selected, grouped) = {
-            let guard = self.data.lock_ref();
+            let mut guard = self.data.lock_mut();
             if guard.upgrading || guard.updates.is_empty() {
+                return;
+            }
+            if guard.has_blocking_news() {
+                guard.last_error = Some(
+                    "Unread action-required rolling-release news must be acknowledged before updating."
+                        .into(),
+                );
                 return;
             }
             let total = guard.updates.len();
@@ -292,13 +351,13 @@ impl UpdatesSubscriber {
     }
 }
 
-pub fn parse_check_json(bytes: &[u8]) -> Result<(Vec<PackageUpdate>, bool), String> {
+pub fn parse_check_json(bytes: &[u8]) -> Result<(Vec<PackageUpdate>, Vec<NewsItem>, bool), String> {
     let parsed: CheckOutputJson = serde_json::from_slice(bytes)
         .map_err(|e| format!("invalid conchy-update --check --json output: {e}"))?;
-    Ok((parsed.updates, parsed.reboot_required))
+    Ok((parsed.updates, parsed.unread_news, parsed.reboot_required))
 }
 
-async fn run_check_command() -> Result<(Vec<PackageUpdate>, bool), String> {
+async fn run_check_command() -> Result<(Vec<PackageUpdate>, Vec<NewsItem>, bool), String> {
     let out = Command::new("conchy-update")
         .args(["--check", "--json"])
         .output()
@@ -331,16 +390,20 @@ mod tests {
 
     #[test]
     fn parses_conchy_update_json_and_tracks_selections() {
-        let raw = br#"{"updates":[{"backend":"xbps","name":"linux6.18","from":"6.18.67_1","to":"6.18.68_1","size_bytes":1000,"kind":"kernel"},{"backend":"flatpak-user","name":"org.mozilla.firefox","from":"133","to":"134","size_bytes":500,"kind":"flatpak"}],"reboot_required":true}"#;
-        let (list, reboot) = parse_check_json(raw).unwrap();
+        let raw = br#"{"updates":[{"backend":"xbps","name":"linux6.18","from":"6.18.67_1","to":"6.18.68_1","size_bytes":1000,"kind":"kernel"},{"backend":"flatpak-user","name":"org.mozilla.firefox","from":"133","to":"134","size_bytes":500,"kind":"flatpak"}],"unread_news":[{"id":"2026-12-09-manual","date":"2026-12-09","title":"Manual step","requires_action":true,"body":"Do the migration."}],"reboot_recommended":true}"#;
+        let (list, news, reboot) = parse_check_json(raw).unwrap();
         assert_eq!(list.len(), 2);
+        assert_eq!(news.len(), 1);
+        assert!(news[0].requires_action);
         assert!(reboot);
 
         let sub = UpdatesSubscriber::new(None);
         {
             let mut guard = sub.data.lock_mut();
             guard.updates = list;
+            guard.unread_news = news;
         }
+        assert!(sub.get().has_blocking_news());
         assert_eq!(sub.get().total_count(), 2);
         assert_eq!(sub.get().selected_count(), 2);
         sub.toggle_selected("xbps", "linux6.18");

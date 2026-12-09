@@ -64,6 +64,13 @@ impl UpdatesModule {
             updates.upgrade_selected().await;
         });
     }
+
+    fn trigger_ack_news(&self, id: Option<String>, cx: &mut Context<Self>) {
+        let updates = AppState::updates(cx).clone();
+        tokio::spawn(async move {
+            updates.acknowledge_news(id).await;
+        });
+    }
 }
 
 impl LauncherPage for UpdatesModule {
@@ -194,16 +201,104 @@ impl LauncherPage for UpdatesModule {
             }
         }
 
-        List::new()
+        let mut news_items = Vec::new();
+        for item in &self.data.unread_news {
+            if !q.is_empty()
+                && !item.title.to_ascii_lowercase().contains(&q)
+                && !item.id.to_ascii_lowercase().contains(&q)
+                && !item.body.to_ascii_lowercase().contains(&q)
+            {
+                continue;
+            }
+            let item_clone = item.clone();
+            let ent_ack = entity.clone();
+            let ent_act = entity.clone();
+            let id_for_detail = item.id.clone();
+            let id_for_action = item.id.clone();
+
+            let detail = Detail::new().form(move |form, cx| {
+                let subtitle = if item_clone.date.is_empty() {
+                    item_clone.id.clone()
+                } else {
+                    format!("{} · {}", item_clone.date, item_clone.id)
+                };
+                rows::title(form, &item_clone.title, &subtitle);
+                if item_clone.requires_action {
+                    rows::note(
+                        form,
+                        "Action required before updating. Review the instructions below and acknowledge.",
+                        Color::Warning,
+                    );
+                }
+                for line in item_clone.body.lines() {
+                    if !line.trim().is_empty() {
+                        rows::note(form, SharedString::from(line.to_string()), Color::Muted);
+                    }
+                }
+                let ack_id = id_for_detail.clone();
+                let ent_btn = ent_ack.clone();
+                rows::action(
+                    form,
+                    "Acknowledge & Mark Read",
+                    "Confirm you have read this rolling-release notice",
+                    move |_, cx| {
+                        ent_btn.update(cx, |m, cx| m.trigger_ack_news(Some(ack_id.clone()), cx));
+                        Outcome::Stay
+                    },
+                    cx,
+                );
+            });
+
+            let actions = ActionPanel::new()
+                .action(
+                    Action::new("Acknowledge News", move |_, cx| {
+                        ent_act.update(cx, |m, cx| {
+                            m.trigger_ack_news(Some(id_for_action.clone()), cx)
+                        });
+                        Outcome::Stay
+                    })
+                    .icon(IconName::Check),
+                )
+                .action(
+                    Action::new("Read Full Notice", |_, _| Outcome::FocusDetail)
+                        .icon(IconName::ChevronRight)
+                        .shortcut("ctrl-o"),
+                );
+
+            let badge = if item.requires_action {
+                "ACTION REQUIRED"
+            } else {
+                "NEWS"
+            };
+            news_items.push(
+                Item::new(format!("upd-news-{}", item.id), item.title.clone())
+                    .subtitle(item.date.clone())
+                    .icon(IconName::Bell)
+                    .accessory(Accessory::tag(badge))
+                    .detail(detail)
+                    .actions(actions),
+            );
+        }
+
+        let mut list = List::new()
             .show_detail(true)
-            .placeholder("Filter packages or backends…")
-            .section(Section::new("Status").item(summary_item))
-            .section(
-                Section::new("Pending Updates")
-                    .subtitle(total.to_string())
-                    .items(pkg_items),
-            )
-            .into()
+            .placeholder("Filter packages, news, or backends…")
+            .section(Section::new("Status").item(summary_item));
+
+        if !news_items.is_empty() {
+            list = list.section(
+                Section::new("Rolling Release News")
+                    .subtitle(self.data.unread_news.len().to_string())
+                    .items(news_items),
+            );
+        }
+
+        list.section(
+            Section::new("Pending Updates")
+                .subtitle(total.to_string())
+                .items(pkg_items),
+        )
+        .into()
     }
 }
 
@@ -231,7 +326,27 @@ fn render_overview_form(
         );
     }
 
-    if total > 0 && !data.upgrading {
+    let blocking_news = data.has_blocking_news();
+    if blocking_news {
+        rows::note(
+            form,
+            "Action-required rolling-release news must be acknowledged before installing updates.",
+            Color::Warning,
+        );
+        let ent_ack_all = entity.clone();
+        rows::action(
+            form,
+            "Acknowledge All News",
+            "Mark unread rolling-release announcements as read to unblock updates",
+            move |_, cx| {
+                ent_ack_all.update(cx, |m, cx| m.trigger_ack_news(None, cx));
+                Outcome::Stay
+            },
+            cx,
+        );
+    }
+
+    if total > 0 && !data.upgrading && !blocking_news {
         let ent = entity.clone();
         rows::action(
             form,
