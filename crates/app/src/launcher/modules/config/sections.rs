@@ -39,6 +39,7 @@ use crate::launcher::modules::{
     clipboard::config::ClipboardConfig,
     equalizer::config::EqualizerConfig,
     help::config::HelpConfig,
+    kernel::config::KernelModuleConfig,
     mic::config::MicConfig,
     mpris::config::MprisConfig,
     packages::config::PackagesModuleConfig,
@@ -736,6 +737,12 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.packages,
             |m: &mut M| &mut m.packages,
         ),
+        "kernel" => Field::nested(
+            "kernel",
+            "Kernel",
+            |m: &M| &m.kernel,
+            |m: &mut M| &mut m.kernel,
+        ),
         _ => return None,
     };
     Some(field)
@@ -793,6 +800,7 @@ prefix_only! {
     CalendarConfig => "Calendar",
     SnapshotsConfig => "Snapshots",
     PackagesModuleConfig => "Packages",
+    KernelModuleConfig => "Kernel",
 }
 
 impl Editable for ConfigEditorConfig {

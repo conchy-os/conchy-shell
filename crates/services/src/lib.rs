@@ -22,6 +22,7 @@ pub mod ini;
 pub mod input;
 pub mod jobs;
 pub mod kdl_edit;
+pub mod kernels;
 pub mod lifecycle;
 pub mod mic;
 pub mod mimeapps;
@@ -69,6 +70,10 @@ pub use equalizer::{
     OutputDevice,
 };
 pub use jobs::JobQueue;
+pub use kernels::{
+    AvailableKernel, BootSpaceInfo, InstalledKernel, KernelOverview, KernelParam, SchedExtState,
+    ScxMode, ScxSchedulerInfo,
+};
 pub use lifecycle::{Lifecycle, ManagedService, RunToken, ServiceMode};
 pub use mic::{EngineState as MicEngineState, InputDevice, MicCommand, MicData, MicSubscriber};
 pub use mpris::{

@@ -8,6 +8,7 @@ pub mod clipboard;
 pub mod config;
 pub mod equalizer;
 pub mod help;
+pub mod kernel;
 pub mod mic;
 pub mod mpris;
 pub mod packages;
@@ -41,6 +42,7 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         clipboard::descriptor(&config.clipboard),
         snapshots::descriptor(&config.snapshots),
         packages::descriptor(&config.packages),
+        kernel::descriptor(&config.kernel),
         config::descriptor(&config.config),
     ];
     let listed = modules.iter().map(|module| module.meta.clone()).collect();

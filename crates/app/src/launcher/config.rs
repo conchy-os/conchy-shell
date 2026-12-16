@@ -4,9 +4,10 @@ use super::modules::{
     apps::config::AppsConfig, calculator::config::CalculatorConfig,
     calendar::config::CalendarConfig, clipboard::config::ClipboardConfig,
     config::config::ConfigEditorConfig, equalizer::config::EqualizerConfig,
-    help::config::HelpConfig, mic::config::MicConfig, mpris::config::MprisConfig,
-    packages::config::PackagesModuleConfig, services::config::ServicesConfig,
-    shell::config::ShellConfig, snapshots::config::SnapshotsConfig, sysinfo::config::SysInfoConfig,
+    help::config::HelpConfig, kernel::config::KernelModuleConfig, mic::config::MicConfig,
+    mpris::config::MprisConfig, packages::config::PackagesModuleConfig,
+    services::config::ServicesConfig, shell::config::ShellConfig,
+    snapshots::config::SnapshotsConfig, sysinfo::config::SysInfoConfig,
     theme::config::ThemesConfig, wallpaper::config::WallpaperConfig, web::config::WebConfig,
 };
 
@@ -69,4 +70,5 @@ pub struct ModulesConfig {
     pub snapshots: SnapshotsConfig,
     #[serde(alias = "updates")]
     pub packages: PackagesModuleConfig,
+    pub kernel: KernelModuleConfig,
 }
