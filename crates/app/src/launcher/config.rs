@@ -5,10 +5,9 @@ use super::modules::{
     calendar::config::CalendarConfig, clipboard::config::ClipboardConfig,
     config::config::ConfigEditorConfig, equalizer::config::EqualizerConfig,
     help::config::HelpConfig, mic::config::MicConfig, mpris::config::MprisConfig,
-    services::config::ServicesConfig, shell::config::ShellConfig,
-    snapshots::config::SnapshotsConfig, sysinfo::config::SysInfoConfig,
-    theme::config::ThemesConfig, updates::config::UpdatesModuleConfig,
-    wallpaper::config::WallpaperConfig, web::config::WebConfig,
+    packages::config::PackagesModuleConfig, services::config::ServicesConfig,
+    shell::config::ShellConfig, snapshots::config::SnapshotsConfig, sysinfo::config::SysInfoConfig,
+    theme::config::ThemesConfig, wallpaper::config::WallpaperConfig, web::config::WebConfig,
 };
 
 /// Launcher window configuration.
@@ -68,5 +67,6 @@ pub struct ModulesConfig {
     pub config: ConfigEditorConfig,
     pub help: HelpConfig,
     pub snapshots: SnapshotsConfig,
-    pub updates: UpdatesModuleConfig,
+    #[serde(alias = "updates")]
+    pub packages: PackagesModuleConfig,
 }

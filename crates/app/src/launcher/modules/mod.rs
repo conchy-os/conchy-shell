@@ -10,12 +10,12 @@ pub mod equalizer;
 pub mod help;
 pub mod mic;
 pub mod mpris;
+pub mod packages;
 pub mod services;
 pub mod shell;
 pub mod snapshots;
 pub mod sysinfo;
 pub mod theme;
-pub mod updates;
 pub mod wallpaper;
 pub mod web;
 
@@ -40,7 +40,7 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         calendar::descriptor(&config.calendar),
         clipboard::descriptor(&config.clipboard),
         snapshots::descriptor(&config.snapshots),
-        updates::descriptor(&config.updates),
+        packages::descriptor(&config.packages),
         config::descriptor(&config.config),
     ];
     let listed = modules.iter().map(|module| module.meta.clone()).collect();

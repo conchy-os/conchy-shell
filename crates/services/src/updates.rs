@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures_signals::signal::{Mutable, Signal};
 use serde::{Deserialize, Serialize};
@@ -84,6 +85,7 @@ impl UpdatesData {
 pub struct UpdatesSubscriber {
     data: Arc<Mutable<UpdatesData>>,
     notifications: Option<NotificationSubscriber>,
+    open_updates_tab: Arc<AtomicBool>,
 }
 
 impl Default for UpdatesSubscriber {
@@ -97,7 +99,16 @@ impl UpdatesSubscriber {
         Self {
             data: Arc::new(Mutable::new(UpdatesData::default())),
             notifications,
+            open_updates_tab: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub fn request_updates_view(&self) {
+        self.open_updates_tab.store(true, Ordering::SeqCst);
+    }
+
+    pub fn take_updates_view_request(&self) -> bool {
+        self.open_updates_tab.swap(false, Ordering::SeqCst)
     }
 
     pub fn get(&self) -> UpdatesData {
@@ -174,7 +185,7 @@ impl UpdatesSubscriber {
                 notif.post_local_actions(
                     LocalSlot::UpdatesAvailable,
                     format!("{count} system update(s) available"),
-                    "Open ;upd in launcher or click Updates in the bar to review and install."
+                    "Open ;pkg in launcher or click Updates in the bar to review and install."
                         .into(),
                     vec![("open-upd".into(), "Open Updates".into())],
                 );

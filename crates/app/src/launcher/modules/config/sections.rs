@@ -41,12 +41,12 @@ use crate::launcher::modules::{
     help::config::HelpConfig,
     mic::config::MicConfig,
     mpris::config::MprisConfig,
+    packages::config::PackagesModuleConfig,
     services::config::ServicesConfig,
     shell::config::ShellConfig,
     snapshots::config::SnapshotsConfig,
     sysinfo::config::SysInfoConfig,
     theme::config::ThemesConfig,
-    updates::config::UpdatesModuleConfig,
     wallpaper::config::{WallpaperConfig, WallpaperScheme},
     web::config::WebConfig,
 };
@@ -730,11 +730,11 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.snapshots,
             |m: &mut M| &mut m.snapshots,
         ),
-        "updates" => Field::nested(
-            "updates",
-            "Updates",
-            |m: &M| &m.updates,
-            |m: &mut M| &mut m.updates,
+        "packages" => Field::nested(
+            "packages",
+            "Packages",
+            |m: &M| &m.packages,
+            |m: &mut M| &mut m.packages,
         ),
         _ => return None,
     };
@@ -792,7 +792,7 @@ prefix_only! {
     WebConfig => "Web",
     CalendarConfig => "Calendar",
     SnapshotsConfig => "Snapshots",
-    UpdatesModuleConfig => "Updates",
+    PackagesModuleConfig => "Packages",
 }
 
 impl Editable for ConfigEditorConfig {

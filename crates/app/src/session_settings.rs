@@ -264,7 +264,8 @@ fn listen_local_actions(cx: &mut App) {
                 services::LocalSlot::UpdatesAvailable => {
                     if key == "open-upd" {
                         cx.update(|cx| {
-                            let prefix = cx.config().launcher.modules.updates.prefix.clone();
+                            crate::state::AppState::updates(cx).request_updates_view();
+                            let prefix = cx.config().launcher.modules.packages.prefix.clone();
                             crate::launcher::toggle(Some(prefix), cx);
                         });
                     } else if key == "reboot" {

@@ -31,6 +31,7 @@ pub mod night_light;
 #[allow(clippy::too_many_arguments)]
 // zbus's `#[interface(proxy(..))]` expands `notify` into a generated proxy method clippy flags
 pub mod notification;
+pub mod packages;
 pub mod polkit;
 pub mod power_controls;
 pub mod privacy;
@@ -87,6 +88,7 @@ pub use night_light::{
 pub use notification::{
     LocalSlot, Notification, NotificationCommand, NotificationData, NotificationSubscriber,
 };
+pub use packages::{InstallReason, PackageDetail, PackageSource, PackageSummary, RemovalSafety};
 pub use privacy::{ApplicationNode, Media, PrivacyData, PrivacySubscriber};
 pub use process::spawn_reaped;
 pub use snapshots::{SnapshotBootInfo, SnapshotItem};

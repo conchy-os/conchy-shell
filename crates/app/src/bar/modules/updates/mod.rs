@@ -74,7 +74,8 @@ impl Updates {
         ButtonLike::new("updates-widget")
             .style(ButtonStyle::Transparent)
             .on_click(cx.listener(|_, _, _, cx| {
-                let prefix = cx.config().launcher.modules.updates.prefix.clone();
+                AppState::updates(cx).request_updates_view();
+                let prefix = cx.config().launcher.modules.packages.prefix.clone();
                 launcher::toggle(Some(prefix), cx);
             }))
             .child(
