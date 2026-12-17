@@ -354,7 +354,7 @@ impl VpnxData {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum VpnxCommand {
     Up,
     Down,
@@ -397,6 +397,80 @@ pub enum VpnxCommand {
     RefreshGroups,
     /// Give mihomo CAP_NET_ADMIN via polkit, then re-apply the mode.
     GrantTun,
+}
+
+impl std::fmt::Debug for VpnxCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Up => f.write_str("Up"),
+            Self::Down => f.write_str("Down"),
+            Self::SetMode(mode) => f.debug_tuple("SetMode").field(mode).finish(),
+            Self::SetRoutingMode(mode) => f.debug_tuple("SetRoutingMode").field(mode).finish(),
+            Self::Select { group, proxy } => f
+                .debug_struct("Select")
+                .field("group", group)
+                .field("proxy", proxy)
+                .finish(),
+            Self::TestDelay(group) => f.debug_tuple("TestDelay").field(group).finish(),
+            Self::UpdateSubscription => f.write_str("UpdateSubscription"),
+            Self::SetSubscription(_) => f
+                .debug_tuple("SetSubscription")
+                .field(&"<redacted>")
+                .finish(),
+            Self::AddProfile {
+                name,
+                url: _,
+                hwid_mode,
+                in_pool,
+                ignore_provider_rules,
+            } => f
+                .debug_struct("AddProfile")
+                .field("name", name)
+                .field("url", &"<redacted>")
+                .field("hwid_mode", hwid_mode)
+                .field("in_pool", in_pool)
+                .field("ignore_provider_rules", ignore_provider_rules)
+                .finish(),
+            Self::RemoveProfile(id) => f.debug_tuple("RemoveProfile").field(id).finish(),
+            Self::UseProfile(id) => f.debug_tuple("UseProfile").field(id).finish(),
+            Self::UsePool => f.write_str("UsePool"),
+            Self::UpdateProfile(id) => f.debug_tuple("UpdateProfile").field(id).finish(),
+            Self::SetProfileHwidMode(id, mode) => f
+                .debug_tuple("SetProfileHwidMode")
+                .field(id)
+                .field(mode)
+                .finish(),
+            Self::SetProfileInPool(id, in_pool) => f
+                .debug_tuple("SetProfileInPool")
+                .field(id)
+                .field(in_pool)
+                .finish(),
+            Self::SetProfileIgnoreRules(id, ignore) => f
+                .debug_tuple("SetProfileIgnoreRules")
+                .field(id)
+                .field(ignore)
+                .finish(),
+            Self::SetAutoFastest(enabled) => {
+                f.debug_tuple("SetAutoFastest").field(enabled).finish()
+            }
+            Self::SetCommunityRules(enabled) => {
+                f.debug_tuple("SetCommunityRules").field(enabled).finish()
+            }
+            Self::AddOverlay(_) => f.debug_tuple("AddOverlay").field(&"<redacted>").finish(),
+            Self::AddOverlayWithToken(_, _) => f
+                .debug_tuple("AddOverlayWithToken")
+                .field(&"<redacted>")
+                .field(&"<redacted>")
+                .finish(),
+            Self::RemoveOverlay(key) => f.debug_tuple("RemoveOverlay").field(key).finish(),
+            Self::UpdateOverlays => f.write_str("UpdateOverlays"),
+            Self::OpenLocalOverlay => f.write_str("OpenLocalOverlay"),
+            Self::SetDpiEnabled(enabled) => f.debug_tuple("SetDpiEnabled").field(enabled).finish(),
+            Self::AutotuneDpi => f.write_str("AutotuneDpi"),
+            Self::RefreshGroups => f.write_str("RefreshGroups"),
+            Self::GrantTun => f.write_str("GrantTun"),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1199,5 +1273,44 @@ mod tests {
         // Second call with same expiry does not duplicate.
         maybe_notify_subscription_expiry(&notif, &expiring, &mut notified_expire);
         assert_eq!(notif.get().notifications.len(), 1);
+    }
+
+    #[test]
+    fn debug_redacts_secret_urls_and_tokens() {
+        let secret_url = "https://sub.example.com/very-secret-subscription-key?token=xyz";
+        let secret_token = "ghp_super_secret_bearer_token_987654";
+
+        let set_sub = format!("{:?}", VpnxCommand::SetSubscription(secret_url.into()));
+        assert!(!set_sub.contains(secret_url));
+        assert!(!set_sub.contains("very-secret-subscription-key"));
+        assert!(set_sub.contains("<redacted>"));
+
+        let add_profile = format!(
+            "{:?}",
+            VpnxCommand::AddProfile {
+                name: "Primary".into(),
+                url: secret_url.into(),
+                hwid_mode: "auto".into(),
+                in_pool: true,
+                ignore_provider_rules: false,
+            }
+        );
+        assert!(!add_profile.contains(secret_url));
+        assert!(!add_profile.contains("very-secret-subscription-key"));
+        assert!(add_profile.contains("<redacted>"));
+        assert!(add_profile.contains("Primary"));
+        assert!(add_profile.contains("auto"));
+
+        let add_overlay = format!("{:?}", VpnxCommand::AddOverlay(secret_url.into()));
+        assert!(!add_overlay.contains(secret_url));
+        assert!(add_overlay.contains("<redacted>"));
+
+        let add_overlay_token = format!(
+            "{:?}",
+            VpnxCommand::AddOverlayWithToken(secret_url.into(), secret_token.into())
+        );
+        assert!(!add_overlay_token.contains(secret_url));
+        assert!(!add_overlay_token.contains(secret_token));
+        assert!(add_overlay_token.contains("<redacted>"));
     }
 }

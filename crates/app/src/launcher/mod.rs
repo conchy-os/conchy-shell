@@ -23,7 +23,7 @@ use ui::patterns::{LauncherFrame, footer_hints};
 use ui::{
     ActiveTheme, Color, Icon, IconSize, InputBuffer, Label, LabelCommon, Radius, ScrollStrategy,
     Scrollbar, Spacing, TextSize, ThumbnailCache, VirtualList, VirtualListScrollHandle,
-    render_input_line,
+    render_input_line, render_masked_input_line,
 };
 
 use self::action::{Action, ActionPanel, Outcome};
@@ -37,7 +37,7 @@ use self::route::Route;
 use crate::config::Config;
 use crate::keybinds::{
     Backspace, Cancel, Confirm, CursorDown, CursorLeft, CursorRight, CursorUp, DeleteWordBack,
-    PageDown, PageUp, SecondaryConfirm, SelectAll, SelectLeft, SelectRight, SelectWordLeft,
+    PageDown, PageUp, Paste, SecondaryConfirm, SelectAll, SelectLeft, SelectRight, SelectWordLeft,
     SelectWordRight, ToggleActions, WordLeft, WordRight,
 };
 
@@ -1362,6 +1362,7 @@ impl Render for Launcher {
             .and_then(|chrome| chrome.title.clone())
             .unwrap_or_else(|| self.metas[self.route.module].name.into());
         let loading = chrome.is_some_and(|chrome| chrome.loading);
+        let masked_input = chrome.is_some_and(|chrome| chrome.masked_input);
         let header = self
             .current_page()
             .cloned()
@@ -1415,6 +1416,14 @@ impl Render for Launcher {
             .on_action(cx.listener(|this, _: &DeleteWordBack, _, cx| {
                 this.edit(cx, InputBuffer::delete_word_back);
             }))
+            .on_action(cx.listener(|this, _: &Paste, _, cx| {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let sanitized: String = text.chars().filter(|ch| !ch.is_control()).collect();
+                    if !sanitized.is_empty() {
+                        this.type_text(&sanitized, cx);
+                    }
+                }
+            }))
             .on_action(cx.listener(|this, _: &WordLeft, _, cx| {
                 this.edit(cx, |input| input.move_word_left(false));
             }))
@@ -1457,15 +1466,19 @@ impl Render for Launcher {
             .size_full()
             .relative()
             .child(
-                LauncherFrame::new(render_input_line(&self.input, &self.placeholder(), cx))
-                    .background(cx.theme().surface(Config::global(cx).launcher.opacity))
-                    .badge(badge)
-                    .loading(loading)
-                    .hints(self.footer_left())
-                    .actions(footer_hints(self.footer_right(), cx))
-                    .children(header)
-                    .children(dropdown)
-                    .child(body),
+                LauncherFrame::new(if masked_input {
+                    render_masked_input_line(&self.input, &self.placeholder(), '•', cx)
+                } else {
+                    render_input_line(&self.input, &self.placeholder(), cx)
+                })
+                .background(cx.theme().surface(Config::global(cx).launcher.opacity))
+                .badge(badge)
+                .loading(loading)
+                .hints(self.footer_left())
+                .actions(footer_hints(self.footer_right(), cx))
+                .children(header)
+                .children(dropdown)
+                .child(body),
             )
             .children(menu)
     }

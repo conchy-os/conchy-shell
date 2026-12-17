@@ -49,6 +49,7 @@ use crate::launcher::modules::{
     snapshots::config::SnapshotsConfig,
     sysinfo::config::SysInfoConfig,
     theme::config::ThemesConfig,
+    vpnx::config::VpnxModuleConfig,
     wallpaper::config::{WallpaperConfig, WallpaperScheme},
     web::config::WebConfig,
 };
@@ -764,6 +765,7 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.kernel,
             |m: &mut M| &mut m.kernel,
         ),
+        "vpnx" => Field::nested("vpnx", "VPN", |m: &M| &m.vpnx, |m: &mut M| &mut m.vpnx),
         _ => return None,
     };
     Some(field)
@@ -822,6 +824,7 @@ prefix_only! {
     SnapshotsConfig => "Snapshots",
     PackagesModuleConfig => "Packages",
     KernelModuleConfig => "Kernel",
+    VpnxModuleConfig => "VPN",
 }
 
 impl Editable for ConfigEditorConfig {

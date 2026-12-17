@@ -54,6 +54,8 @@ pub(super) struct Chrome {
     pub loading: bool,
     /// Tab and the right click do not open the actions menu.
     pub no_menu: bool,
+    /// Mask the search input line with bullet characters (`•`).
+    pub masked_input: bool,
     /// Run when no item is selected, or the view has none.
     pub actions: ActionPanel,
 }
@@ -86,6 +88,12 @@ macro_rules! chrome_builders {
         /// footer lists.
         pub fn menu(mut self, menu: bool) -> Self {
             self.chrome.no_menu = !menu;
+            self
+        }
+
+        /// Mask the search input line with bullets (for secret prompts).
+        pub fn masked_input(mut self, masked: bool) -> Self {
+            self.chrome.masked_input = masked;
             self
         }
     };

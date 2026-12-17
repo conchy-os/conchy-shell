@@ -18,6 +18,7 @@ actions!(
         // Editing
         Backspace,
         DeleteWordBack,
+        Paste,
         // Cursor movement / selection
         CursorLeft,
         CursorRight,
@@ -50,6 +51,7 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("ctrl-d", PageDown, Some("Launcher")),
         KeyBinding::new("backspace", Backspace, Some("Launcher")),
         KeyBinding::new("ctrl-backspace", DeleteWordBack, Some("Launcher")),
+        KeyBinding::new("ctrl-v", Paste, Some("Launcher")),
         KeyBinding::new("left", CursorLeft, Some("Launcher")),
         KeyBinding::new("right", CursorRight, Some("Launcher")),
         KeyBinding::new("ctrl-left", WordLeft, Some("Launcher")),
@@ -92,24 +94,6 @@ pub fn register(cx: &mut App) {
 
     // Polkit authentication dialog.
     let ctx = Some(crate::polkit_agent::KEY_CONTEXT);
-    cx.bind_keys([
-        KeyBinding::new("escape", Cancel, ctx),
-        KeyBinding::new("enter", Confirm, ctx),
-        KeyBinding::new("backspace", Backspace, ctx),
-        KeyBinding::new("ctrl-backspace", DeleteWordBack, ctx),
-        KeyBinding::new("left", CursorLeft, ctx),
-        KeyBinding::new("right", CursorRight, ctx),
-        KeyBinding::new("ctrl-left", WordLeft, ctx),
-        KeyBinding::new("ctrl-right", WordRight, ctx),
-        KeyBinding::new("ctrl-shift-left", SelectWordLeft, ctx),
-        KeyBinding::new("ctrl-shift-right", SelectWordRight, ctx),
-        KeyBinding::new("ctrl-a", SelectAll, ctx),
-        KeyBinding::new("shift-left", SelectLeft, ctx),
-        KeyBinding::new("shift-right", SelectRight, ctx),
-    ]);
-
-    // Control Center VPNX subscription link (Ctrl+V is handled by the view).
-    let ctx = Some("VpnxLink");
     cx.bind_keys([
         KeyBinding::new("escape", Cancel, ctx),
         KeyBinding::new("enter", Confirm, ctx),

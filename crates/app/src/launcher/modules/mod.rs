@@ -17,6 +17,7 @@ pub mod shell;
 pub mod snapshots;
 pub mod sysinfo;
 pub mod theme;
+pub mod vpnx;
 pub mod wallpaper;
 pub mod web;
 
@@ -43,6 +44,7 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         snapshots::descriptor(&config.snapshots),
         packages::descriptor(&config.packages),
         kernel::descriptor(&config.kernel),
+        vpnx::descriptor(&config.vpnx),
         config::descriptor(&config.config),
     ];
     let listed = modules.iter().map(|module| module.meta.clone()).collect();

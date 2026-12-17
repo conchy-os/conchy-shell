@@ -8,7 +8,8 @@ use super::modules::{
     mpris::config::MprisConfig, packages::config::PackagesModuleConfig,
     services::config::ServicesConfig, shell::config::ShellConfig,
     snapshots::config::SnapshotsConfig, sysinfo::config::SysInfoConfig,
-    theme::config::ThemesConfig, wallpaper::config::WallpaperConfig, web::config::WebConfig,
+    theme::config::ThemesConfig, vpnx::config::VpnxModuleConfig,
+    wallpaper::config::WallpaperConfig, web::config::WebConfig,
 };
 
 /// Launcher window configuration.
@@ -71,4 +72,5 @@ pub struct ModulesConfig {
     #[serde(alias = "updates")]
     pub packages: PackagesModuleConfig,
     pub kernel: KernelModuleConfig,
+    pub vpnx: VpnxModuleConfig,
 }
