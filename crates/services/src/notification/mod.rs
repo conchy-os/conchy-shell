@@ -112,16 +112,20 @@ pub enum LocalSlot {
     SnapshotBoot,
     UpdatesAvailable,
     SessionRestorePrompt,
+    VpnxAlert,
+    VpnxSubscriptionExpiring,
 }
 
 impl LocalSlot {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 8] = [
         Self::ConfigError,
         Self::ThemeError,
         Self::ConfigWriteError,
         Self::SnapshotBoot,
         Self::UpdatesAvailable,
         Self::SessionRestorePrompt,
+        Self::VpnxAlert,
+        Self::VpnxSubscriptionExpiring,
     ];
 
     /// Slot ids count down from the top of the range and the daemon's count up

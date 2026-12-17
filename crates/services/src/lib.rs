@@ -112,8 +112,8 @@ pub use upower::{
     UPowerSubscriber, WarningLevel,
 };
 pub use vpnx::{
-    OverlayInfo, ProxyGroup, SubscriptionInfo, VpnxCommand, VpnxData, VpnxMode, VpnxState,
-    VpnxSubscriber,
+    DpiStrategyInfo, OverlayInfo, ProxyGroup, SubscriptionInfo, VpnxActiveTarget, VpnxCommand,
+    VpnxData, VpnxMode, VpnxProfile, VpnxState, VpnxSubscriber,
 };
 pub use wallpaper::{
     WallpaperCommand, WallpaperData, WallpaperEngine, WallpaperSubscriber, current_wallpaper,

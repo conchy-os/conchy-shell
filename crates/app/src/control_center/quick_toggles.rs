@@ -97,7 +97,13 @@ pub fn render_quick_toggles(
         VpnxState::Starting => "Starting...".to_string(),
         VpnxState::Restarting => "Restarting...".to_string(),
         VpnxState::Error => "Error".to_string(),
-        VpnxState::Down => "Off".to_string(),
+        VpnxState::Down => {
+            if vpnx.is_dpi_running() {
+                "DPI".to_string()
+            } else {
+                "Off".to_string()
+            }
+        }
     };
     let services_vpnx = AppState::vpnx(cx).clone();
     let on_expand_vpnx = on_toggle_section.clone();

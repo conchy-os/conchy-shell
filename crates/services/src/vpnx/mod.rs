@@ -1,10 +1,11 @@
-//! conchy-vpnx (mihomo) client.
+//! conchy-vpnx (mihomo + zapret2) client.
 //!
 //! Follows the `org.conchy.Vpnx` daemon on the session bus. The daemon is a
 //! separate program that may be missing, or come and go at any time:
 //! `available` tracks whether it is there, and the UI hides itself when not.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, bail};
 use futures_signals::signal::Mutable;
@@ -20,9 +21,13 @@ use zbus::{Connection, fdo};
 use crate::ServiceCore;
 use crate::jobs::JobQueue;
 use crate::lifecycle::{Lifecycle, ManagedService, RunToken};
+use crate::notification::{LocalSlot, NotificationSubscriber};
 
 /// Latency probes running at once when testing a whole group.
 const DELAY_CONCURRENCY: usize = 8;
+
+/// Warn when the active subscription expires within this many seconds (3 days).
+const EXPIRY_WARN_WINDOW_SECS: u64 = 3 * 24 * 60 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VpnxState {
@@ -84,6 +89,93 @@ impl VpnxMode {
     }
 }
 
+/// Active subscription target: a single profile or the aggregated multi-profile Pool.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "lowercase")]
+pub enum VpnxActiveTarget {
+    Profile(String),
+    Pool,
+}
+
+/// A configured subscription profile, from the daemon's `Profiles` property.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct VpnxProfile {
+    pub id: String,
+    pub name: String,
+    pub host: Option<String>,
+    /// One of `"auto"`, `"always"`, `"never"`.
+    pub hwid_mode: String,
+    /// When `hwid_mode == "auto"`, whether the provider required HWID headers.
+    pub hwid_detected: Option<bool>,
+    pub ignore_provider_rules: bool,
+    pub in_pool: bool,
+    pub active: bool,
+    pub title: Option<String>,
+    pub upload: Option<u64>,
+    pub download: Option<u64>,
+    pub total: Option<u64>,
+    pub expire: Option<u64>,
+    pub updated_at: Option<u64>,
+}
+
+impl VpnxProfile {
+    pub fn display_name(&self) -> &str {
+        if !self.name.is_empty() {
+            &self.name
+        } else {
+            self.title
+                .as_deref()
+                .or(self.host.as_deref())
+                .unwrap_or(&self.id)
+        }
+    }
+
+    pub fn used(&self) -> u64 {
+        self.upload.unwrap_or(0) + self.download.unwrap_or(0)
+    }
+
+    pub fn limit(&self) -> Option<u64> {
+        self.total.filter(|&t| t > 0)
+    }
+
+    pub fn expires(&self) -> Option<u64> {
+        self.expire.filter(|&e| e > 0)
+    }
+
+    pub fn hwid_label(&self) -> &'static str {
+        match self.hwid_mode.as_str() {
+            "always" => "Always",
+            "never" => "Never",
+            _ => match self.hwid_detected {
+                Some(true) => "Auto (Required)",
+                Some(false) => "Auto (No HWID)",
+                None => "Auto",
+            },
+        }
+    }
+
+    pub fn next_hwid_mode(&self) -> &'static str {
+        match self.hwid_mode.as_str() {
+            "auto" => "always",
+            "always" => "never",
+            _ => "auto",
+        }
+    }
+}
+
+/// Result payload returned by `autotune_dpi` (or DPI status snapshots).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct DpiStrategyInfo {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub state: String,
+}
+
 /// A mihomo proxy group as the daemon reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ProxyGroup {
@@ -110,10 +202,12 @@ pub struct VpnxData {
     /// The daemon is running on the session bus.
     pub available: bool,
     pub state: VpnxState,
-    /// Configured mode.
+    /// Configured transport mode (`Auto`, `Tun`, `Proxy`).
     pub mode: VpnxMode,
     /// What actually runs (`Tun` or `Proxy`), `None` while down.
     pub effective_mode: Option<VpnxMode>,
+    /// Mihomo routing mode: `"rule"`, `"global"`, or `"direct"`.
+    pub routing_mode: String,
     /// Why the daemon is in the error state.
     pub last_error: String,
     /// Problems found while merging the subscription and the user overlay.
@@ -122,6 +216,8 @@ pub struct VpnxData {
     pub groups: Vec<ProxyGroup>,
     /// Latency per proxy in ms; `None` when the last probe failed.
     pub delays: HashMap<String, Option<u32>>,
+    /// Groups currently running a latency test.
+    pub testing_groups: BTreeSet<String>,
     /// The last command that failed, e.g. a subscription download.
     pub command_error: Option<String>,
     /// mihomo may create a TUN device.
@@ -129,16 +225,33 @@ pub struct VpnxData {
     /// The mihomo binary the daemon uses; empty when it is not installed.
     pub mihomo_path: String,
     pub subscription: SubscriptionInfo,
+    /// Configured subscription profiles.
+    pub profiles: Vec<VpnxProfile>,
+    /// Active subscription target (`Profile(id)` or `Pool`).
+    pub active_target: Option<VpnxActiveTarget>,
+    /// Whether automatic `Fastest`/`Failover` groups are enabled.
+    pub auto_fastest: bool,
+    /// Whether built-in community rules (`conchy-vpnx-rules`) are enabled.
+    pub community_rules: bool,
     /// Remote overlays in merge order.
     pub overlays: Vec<OverlayInfo>,
     /// The local `overlay.yaml` (merged last); empty with older daemons.
     pub overlay_path: String,
+    /// Whether Zapret2 DPI bypass is enabled.
+    pub dpi_enabled: bool,
+    /// Zapret2 DPI state: `"off"`, `"starting"`, `"running"`, `"tuning"`, `"error"`.
+    pub dpi_state: String,
+    /// Active Zapret2 strategy ID/name (empty when off).
+    pub dpi_strategy: String,
 }
 
 /// A remote overlay, from the daemon's `Overlays` property.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub struct OverlayInfo {
+    /// Stable daemon-assigned ID for removal/identification.
+    pub id: String,
+    /// Redacted URL (no credentials, query params, or secret path segments).
     pub url: String,
     /// Host and file name, safe to show (no token).
     pub label: String,
@@ -146,9 +259,25 @@ pub struct OverlayInfo {
     pub name: String,
     /// Host it is downloaded from, or "local file".
     pub source: String,
+    /// Whether this overlay uses a private bearer token (never exposed).
+    pub has_token: bool,
+    /// Whether this overlay is a built-in bundle (e.g. Community Rules).
+    #[serde(default)]
+    pub builtin: bool,
     pub updated_at: Option<u64>,
     /// Why the last download failed; the cached copy is still used.
     pub error: Option<String>,
+}
+
+impl OverlayInfo {
+    /// Key to pass to `RemoveOverlay`: prefers stable `id` when present.
+    pub fn remove_key(&self) -> &str {
+        if !self.id.is_empty() {
+            &self.id
+        } else {
+            &self.url
+        }
+    }
 }
 
 /// What the subscription server reported; the daemon's `Subscription`
@@ -209,6 +338,20 @@ impl VpnxData {
         }
         (!name.is_empty()).then_some(name)
     }
+
+    /// Routing mode with `"rule"` fallback when talking to older daemons.
+    pub fn routing_mode_or_default(&self) -> &str {
+        if self.routing_mode.is_empty() {
+            "rule"
+        } else {
+            &self.routing_mode
+        }
+    }
+
+    /// Whether Zapret2 DPI bypass is actively running.
+    pub fn is_dpi_running(&self) -> bool {
+        self.dpi_state == "running"
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,6 +359,7 @@ pub enum VpnxCommand {
     Up,
     Down,
     SetMode(VpnxMode),
+    SetRoutingMode(String),
     Select {
         group: String,
         proxy: String,
@@ -224,13 +368,32 @@ pub enum VpnxCommand {
     TestDelay(String),
     UpdateSubscription,
     SetSubscription(String),
+    AddProfile {
+        name: String,
+        url: String,
+        hwid_mode: String,
+        in_pool: bool,
+        ignore_provider_rules: bool,
+    },
+    RemoveProfile(String),
+    UseProfile(String),
+    UsePool,
+    UpdateProfile(String),
+    SetProfileHwidMode(String, String),
+    SetProfileInPool(String, bool),
+    SetProfileIgnoreRules(String, bool),
+    SetAutoFastest(bool),
+    SetCommunityRules(bool),
     AddOverlay(String),
+    AddOverlayWithToken(String, String),
     RemoveOverlay(String),
     /// Download remote overlays again and re-apply everything, including
     /// edits to the local overlay.yaml.
     UpdateOverlays,
     /// Open the local overlay.yaml in the default editor, creating it first.
     OpenLocalOverlay,
+    SetDpiEnabled(bool),
+    AutotuneDpi,
     RefreshGroups,
     /// Give mihomo CAP_NET_ADMIN via polkit, then re-apply the mode.
     GrantTun,
@@ -239,13 +402,12 @@ pub enum VpnxCommand {
 #[derive(Debug, Clone)]
 pub struct VpnxSubscriber {
     core: ServiceCore<VpnxData, VpnxCommand>,
+    notifications: Option<NotificationSubscriber>,
 }
 
 impl Default for VpnxSubscriber {
     fn default() -> Self {
-        Self {
-            core: ServiceCore::with_jobs(JobQueue::new("Vpnx")),
-        }
+        Self::with_notifications(None)
     }
 }
 
@@ -262,6 +424,13 @@ impl VpnxSubscriber {
         Self::default()
     }
 
+    pub fn with_notifications(notifications: Option<NotificationSubscriber>) -> Self {
+        Self {
+            core: ServiceCore::with_jobs(JobQueue::new("Vpnx")),
+            notifications,
+        }
+    }
+
     async fn execute(&self, command: VpnxCommand, token: &RunToken) -> Result<()> {
         let result = self.execute_inner(command, token).await;
         let error = result.as_ref().err().map(daemon_message);
@@ -276,12 +445,46 @@ impl VpnxSubscriber {
             VpnxCommand::Up => vpnx.up().await?,
             VpnxCommand::Down => vpnx.down().await?,
             VpnxCommand::SetMode(mode) => vpnx.set_mode(mode.as_str()).await?,
+            VpnxCommand::SetRoutingMode(mode) => vpnx.set_routing_mode(&mode).await?,
             VpnxCommand::UpdateSubscription => vpnx.update_subscription().await?,
             VpnxCommand::SetSubscription(url) => vpnx.set_subscription(&url).await?,
+            VpnxCommand::AddProfile {
+                name,
+                url,
+                hwid_mode,
+                in_pool,
+                ignore_provider_rules,
+            } => {
+                let _id = vpnx
+                    .add_profile(&name, &url, &hwid_mode, in_pool, ignore_provider_rules)
+                    .await?;
+            }
+            VpnxCommand::RemoveProfile(id) => vpnx.remove_profile(&id).await?,
+            VpnxCommand::UseProfile(id) => vpnx.use_profile(&id).await?,
+            VpnxCommand::UsePool => vpnx.use_pool().await?,
+            VpnxCommand::UpdateProfile(id) => vpnx.update_profile(&id).await?,
+            VpnxCommand::SetProfileHwidMode(id, mode) => {
+                vpnx.set_profile_hwid_mode(&id, &mode).await?
+            }
+            VpnxCommand::SetProfileInPool(id, in_pool) => {
+                vpnx.set_profile_in_pool(&id, in_pool).await?
+            }
+            VpnxCommand::SetProfileIgnoreRules(id, ignore) => {
+                vpnx.set_profile_ignore_rules(&id, ignore).await?
+            }
+            VpnxCommand::SetAutoFastest(enabled) => vpnx.set_auto_fastest(enabled).await?,
+            VpnxCommand::SetCommunityRules(enabled) => vpnx.set_community_rules(enabled).await?,
             VpnxCommand::AddOverlay(url) => vpnx.add_overlay(&url).await?,
-            VpnxCommand::RemoveOverlay(url) => vpnx.remove_overlay(&url).await?,
+            VpnxCommand::AddOverlayWithToken(url, token) => {
+                vpnx.add_overlay_with_token(&url, &token).await?
+            }
+            VpnxCommand::RemoveOverlay(url_or_id) => vpnx.remove_overlay(&url_or_id).await?,
             VpnxCommand::UpdateOverlays => vpnx.update_overlays().await?,
             VpnxCommand::OpenLocalOverlay => open_local_overlay(&vpnx.overlay_path().await?)?,
+            VpnxCommand::SetDpiEnabled(enabled) => vpnx.set_dpi_enabled(enabled).await?,
+            VpnxCommand::AutotuneDpi => {
+                let _selected = vpnx.autotune_dpi().await?;
+            }
             VpnxCommand::Select { group, proxy } => {
                 vpnx.select_proxy(&group, &proxy).await?;
                 refresh_groups(&vpnx, &self.data).await?;
@@ -312,21 +515,29 @@ impl VpnxSubscriber {
             }
             VpnxCommand::TestDelay(group) => {
                 // Probes take seconds; don't hold up the queue for them.
-                let members = self
-                    .data
-                    .lock_ref()
-                    .groups
-                    .iter()
-                    .find(|g| g.name == group)
-                    .map(|g| g.all.clone())
-                    .unwrap_or_default();
-                let data = self.data.clone();
-                let token = token.clone();
-                tokio::spawn(async move {
-                    token
-                        .run_until_cancelled(test_delays(vpnx, members, data))
-                        .await;
-                });
+                let members = {
+                    let mut d = self.data.lock_mut();
+                    let members = d
+                        .groups
+                        .iter()
+                        .find(|g| g.name == group)
+                        .map(|g| g.all.clone())
+                        .unwrap_or_default();
+                    if !members.is_empty() {
+                        d.testing_groups.insert(group.clone());
+                    }
+                    members
+                };
+                if !members.is_empty() {
+                    let data = self.data.clone();
+                    let token = token.clone();
+                    tokio::spawn(async move {
+                        token
+                            .run_until_cancelled(test_delays(vpnx, members, data.clone()))
+                            .await;
+                        data.lock_mut().testing_groups.remove(&group);
+                    });
+                }
             }
         }
         Ok(())
@@ -345,8 +556,16 @@ impl ManagedService for VpnxSubscriber {
     fn memory_bytes(&self) -> usize {
         let data = self.data.lock_ref();
         size_of::<VpnxData>()
+            + data.routing_mode.len()
             + data.last_error.len()
+            + data.dpi_state.len()
+            + data.dpi_strategy.len()
             + data.warnings.iter().map(String::len).sum::<usize>()
+            + data
+                .profiles
+                .iter()
+                .map(|p| size_of::<VpnxProfile>() + p.id.len() + p.name.len() + p.hwid_mode.len())
+                .sum::<usize>()
             + data
                 .groups
                 .iter()
@@ -363,6 +582,7 @@ impl ManagedService for VpnxSubscriber {
                 .keys()
                 .map(|k| k.len() + size_of::<Option<u32>>())
                 .sum::<usize>()
+            + data.testing_groups.iter().map(String::len).sum::<usize>()
     }
 
     fn start(&self) {
@@ -377,7 +597,10 @@ impl ManagedService for VpnxSubscriber {
         });
 
         let data = self.data.clone();
-        token.supervise(self.name(), move |token| run(data.clone(), token));
+        let notifications = self.notifications.clone();
+        token.supervise(self.name(), move |token| {
+            run(data.clone(), notifications.clone(), token)
+        });
     }
 }
 
@@ -396,8 +619,44 @@ fn daemon_message(err: &anyhow::Error) -> String {
     }
 }
 
+/// Parse the daemon's `Profiles` JSON array.
+pub fn parse_profiles_json(json: &str) -> Vec<VpnxProfile> {
+    if json.trim().is_empty() {
+        return Vec::new();
+    }
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+/// Parse the daemon's `ActiveTarget` JSON (`{"kind":"profile","id":"..."}` or `{"kind":"pool"}`).
+pub fn parse_active_target_json(json: &str) -> Option<VpnxActiveTarget> {
+    if json.trim().is_empty() {
+        return None;
+    }
+    serde_json::from_str(json).ok()
+}
+
+/// Parse the daemon's `Overlays` JSON array.
+pub fn parse_overlays_json(json: &str) -> Vec<OverlayInfo> {
+    if json.trim().is_empty() {
+        return Vec::new();
+    }
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+/// Parse the JSON payload returned by `autotune_dpi`.
+pub fn parse_dpi_autotune_json(json: &str) -> Option<DpiStrategyInfo> {
+    if json.trim().is_empty() {
+        return None;
+    }
+    serde_json::from_str(json).ok()
+}
+
 /// One run: wait for the daemon, follow it while it is there, repeat.
-async fn run(data: Mutable<VpnxData>, token: RunToken) -> Result<()> {
+async fn run(
+    data: Mutable<VpnxData>,
+    notifications: Option<NotificationSubscriber>,
+    token: RunToken,
+) -> Result<()> {
     let conn = crate::bus::session()
         .await
         .context("connecting to the session bus")?;
@@ -426,6 +685,8 @@ async fn run(data: Mutable<VpnxData>, token: RunToken) -> Result<()> {
         }
     }
 
+    let mut notified_expire: Option<u64> = None;
+
     loop {
         if !dbus.name_has_owner(BusName::try_from(BUS_NAME)?).await? {
             data.set_neq(VpnxData::default());
@@ -440,7 +701,14 @@ async fn run(data: Mutable<VpnxData>, token: RunToken) -> Result<()> {
             }
         }
         info!("Following conchy-vpnxd");
-        follow(&conn, &data, &mut owners).await?;
+        follow(
+            &conn,
+            &data,
+            notifications.as_ref(),
+            &mut notified_expire,
+            &mut owners,
+        )
+        .await?;
         info!("conchy-vpnxd went away");
     }
 }
@@ -449,6 +717,8 @@ async fn run(data: Mutable<VpnxData>, token: RunToken) -> Result<()> {
 async fn follow(
     conn: &Connection,
     data: &Mutable<VpnxData>,
+    notifications: Option<&NotificationSubscriber>,
+    notified_expire: &mut Option<u64>,
     owners: &mut fdo::NameOwnerChangedStream,
 ) -> Result<()> {
     let vpnx = proxy(conn).await?;
@@ -459,11 +729,13 @@ async fn follow(
         .build()
         .await?;
     let mut changes = props.receive_properties_changed().await?;
-    refresh(&vpnx, data).await?;
+    refresh(&vpnx, data, notifications, notified_expire).await?;
 
     loop {
         tokio::select! {
-            Some(_) = changes.next() => refresh(&vpnx, data).await?,
+            Some(_) = changes.next() => {
+                refresh(&vpnx, data, notifications, notified_expire).await?;
+            }
             owner = owners.next() => {
                 let Some(signal) = owner else {
                     bail!("NameOwnerChanged stream ended");
@@ -473,23 +745,34 @@ async fn follow(
                     return Ok(());
                 }
                 // Replaced by a new instance.
-                refresh(&vpnx, data).await?;
+                refresh(&vpnx, data, notifications, notified_expire).await?;
             }
         }
     }
 }
 
 /// Re-read all properties. They change rarely, so this beats tracking each one.
-async fn refresh(vpnx: &VpnxProxy<'_>, data: &Mutable<VpnxData>) -> Result<()> {
+async fn refresh(
+    vpnx: &VpnxProxy<'_>,
+    data: &Mutable<VpnxData>,
+    notifications: Option<&NotificationSubscriber>,
+    notified_expire: &mut Option<u64>,
+) -> Result<()> {
     let state = VpnxState::parse(&vpnx.state().await?);
     let mode = VpnxMode::parse(&vpnx.mode().await?).unwrap_or_default();
     let effective_mode = VpnxMode::parse(&vpnx.effective_mode().await?);
+    let routing_mode = vpnx
+        .routing_mode()
+        .await
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "rule".to_string());
     let last_error = vpnx.last_error().await?;
     let warnings = vpnx.warnings().await?;
     let can_tun = vpnx.can_tun().await?;
     let mihomo_path = vpnx.mihomo_path().await?;
     // Missing on daemons older than the property: show no subscription info.
-    let subscription = vpnx
+    let subscription: SubscriptionInfo = vpnx
         .subscription()
         .await
         .ok()
@@ -499,9 +782,30 @@ async fn refresh(vpnx: &VpnxProxy<'_>, data: &Mutable<VpnxData>) -> Result<()> {
         .overlays()
         .await
         .ok()
-        .and_then(|json| serde_json::from_str(&json).ok())
+        .map(|json| parse_overlays_json(&json))
         .unwrap_or_default();
     let overlay_path = vpnx.overlay_path().await.unwrap_or_default();
+    let profiles = vpnx
+        .profiles()
+        .await
+        .ok()
+        .map(|json| parse_profiles_json(&json))
+        .unwrap_or_default();
+    let active_target = vpnx
+        .active_target()
+        .await
+        .ok()
+        .and_then(|json| parse_active_target_json(&json));
+    let auto_fastest = vpnx.auto_fastest().await.unwrap_or(false);
+    let community_rules = vpnx.community_rules().await.unwrap_or(false);
+    let dpi_enabled = vpnx.dpi_enabled().await.unwrap_or(false);
+    let dpi_state = vpnx
+        .dpi_state()
+        .await
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "off".to_string());
+    let dpi_strategy = vpnx.dpi_strategy().await.unwrap_or_default();
     let groups = if state == VpnxState::Up {
         fetch_groups(vpnx).await.unwrap_or_default()
     } else {
@@ -509,28 +813,125 @@ async fn refresh(vpnx: &VpnxProxy<'_>, data: &Mutable<VpnxData>) -> Result<()> {
     };
 
     debug!(
-        "conchy-vpnxd: {state:?}, mode {mode:?} ({effective_mode:?}), {} groups, can_tun {can_tun}",
-        groups.len()
+        "conchy-vpnxd: {state:?}, mode {mode:?} ({effective_mode:?}), routing {routing_mode}, \
+         {} profiles, {} groups, dpi {dpi_state} ({dpi_strategy}), can_tun {can_tun}",
+        profiles.len(),
+        groups.len(),
     );
-    let mut d = data.lock_mut();
-    d.available = true;
-    d.state = state;
-    d.mode = mode;
-    d.effective_mode = effective_mode;
-    d.last_error = last_error;
-    d.warnings = warnings;
-    d.can_tun = can_tun;
-    d.mihomo_path = mihomo_path;
-    d.subscription = subscription;
-    d.overlays = overlays;
-    d.overlay_path = overlay_path;
-    if d.groups != groups {
-        d.groups = groups;
+
+    let prev_state = {
+        let mut d = data.lock_mut();
+        let prev = d.state;
+        d.available = true;
+        d.state = state;
+        d.mode = mode;
+        d.effective_mode = effective_mode;
+        d.routing_mode = routing_mode;
+        d.last_error = last_error.clone();
+        d.warnings = warnings;
+        d.can_tun = can_tun;
+        d.mihomo_path = mihomo_path;
+        d.subscription = subscription.clone();
+        d.profiles = profiles;
+        d.active_target = active_target;
+        d.auto_fastest = auto_fastest;
+        d.community_rules = community_rules;
+        d.overlays = overlays;
+        d.overlay_path = overlay_path;
+        d.dpi_enabled = dpi_enabled;
+        d.dpi_state = dpi_state;
+        d.dpi_strategy = dpi_strategy;
+        if d.groups != groups {
+            d.groups = groups;
+        }
+        if !state.is_on() {
+            d.delays.clear();
+            d.testing_groups.clear();
+        }
+        prev
+    };
+
+    if let Some(notif) = notifications {
+        maybe_notify_state_transition(notif, prev_state, state, &last_error);
+        maybe_notify_subscription_expiry(notif, &subscription, notified_expire);
     }
-    if !state.is_on() {
-        d.delays.clear();
-    }
+
     Ok(())
+}
+
+fn maybe_notify_state_transition(
+    notif: &NotificationSubscriber,
+    prev: VpnxState,
+    now: VpnxState,
+    last_error: &str,
+) {
+    if prev == VpnxState::Up && matches!(now, VpnxState::Error | VpnxState::Restarting) {
+        let (summary, body) = match now {
+            VpnxState::Error => (
+                "VPNx disconnected with error".to_string(),
+                if last_error.is_empty() {
+                    "The VPN connection stopped unexpectedly.".to_string()
+                } else {
+                    last_error.to_string()
+                },
+            ),
+            VpnxState::Restarting => (
+                "VPNx restarting".to_string(),
+                "mihomo exited unexpectedly and is restarting.".to_string(),
+            ),
+            _ => return,
+        };
+        notif.post_local(LocalSlot::VpnxAlert, summary, body);
+    } else if matches!(now, VpnxState::Up | VpnxState::Down) {
+        notif.clear_local(LocalSlot::VpnxAlert);
+    }
+}
+
+fn maybe_notify_subscription_expiry(
+    notif: &NotificationSubscriber,
+    sub: &SubscriptionInfo,
+    notified_expire: &mut Option<u64>,
+) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+
+    let Some(expire) = sub.expires().filter(|_| sub.configured) else {
+        if notified_expire.take().is_some() {
+            notif.clear_local(LocalSlot::VpnxSubscriptionExpiring);
+        }
+        return;
+    };
+
+    if expire <= now.saturating_add(EXPIRY_WARN_WINDOW_SECS) {
+        if *notified_expire == Some(expire) {
+            return;
+        }
+        *notified_expire = Some(expire);
+        let (summary, body) = if expire <= now {
+            (
+                "VPNx subscription expired".to_string(),
+                format!("{} has expired.", sub.name()),
+            )
+        } else {
+            let remaining_secs = expire - now;
+            let remaining = if remaining_secs < 3600 {
+                format!("{} min", (remaining_secs / 60).max(1))
+            } else if remaining_secs < 48 * 3600 {
+                format!("{} h", remaining_secs / 3600)
+            } else {
+                format!("{} days", remaining_secs / 86400)
+            };
+            (
+                "VPNx subscription expiring soon".to_string(),
+                format!("{} expires in {remaining}.", sub.name()),
+            )
+        };
+        notif.post_local(LocalSlot::VpnxSubscriptionExpiring, summary, body);
+    } else if notified_expire.take().is_some() {
+        notif.clear_local(LocalSlot::VpnxSubscriptionExpiring);
+    }
 }
 
 async fn fetch_groups(vpnx: &VpnxProxy<'_>) -> Result<Vec<ProxyGroup>> {
@@ -650,5 +1051,153 @@ mod tests {
         assert!(VpnxState::Restarting.is_on());
         assert_eq!(VpnxMode::parse("tun"), Some(VpnxMode::Tun));
         assert_eq!(VpnxMode::parse(""), None);
+    }
+
+    #[test]
+    fn parses_profiles_json_payload() {
+        let json = r#"[
+            {
+                "id": "main",
+                "name": "Main VPN",
+                "host": "sub.example.com",
+                "hwid_mode": "auto",
+                "hwid_detected": true,
+                "ignore_provider_rules": false,
+                "in_pool": true,
+                "active": true,
+                "title": "Main",
+                "upload": 100,
+                "download": 200,
+                "total": 1000,
+                "expire": 1900000000,
+                "updated_at": 1700000000
+            },
+            {
+                "id": "backup",
+                "name": "Backup",
+                "host": "backup.example.org",
+                "hwid_mode": "auto",
+                "hwid_detected": false,
+                "ignore_provider_rules": true,
+                "in_pool": false,
+                "active": false
+            }
+        ]"#;
+        let profiles = parse_profiles_json(json);
+        assert_eq!(profiles.len(), 2);
+        assert_eq!(profiles[0].id, "main");
+        assert_eq!(profiles[0].display_name(), "Main VPN");
+        assert_eq!(profiles[0].hwid_label(), "Auto (Required)");
+        assert_eq!(profiles[0].next_hwid_mode(), "always");
+        assert_eq!(profiles[0].used(), 300);
+        assert_eq!(profiles[0].limit(), Some(1000));
+        assert!(profiles[0].active);
+        assert!(profiles[0].in_pool);
+        assert!(!profiles[0].ignore_provider_rules);
+
+        assert_eq!(profiles[1].id, "backup");
+        assert_eq!(profiles[1].hwid_label(), "Auto (No HWID)");
+        assert!(profiles[1].ignore_provider_rules);
+        assert!(!profiles[1].in_pool);
+        assert!(parse_profiles_json("").is_empty());
+    }
+
+    #[test]
+    fn parses_active_target_json_payload() {
+        assert_eq!(
+            parse_active_target_json(r#"{"kind":"profile","id":"main"}"#),
+            Some(VpnxActiveTarget::Profile("main".into()))
+        );
+        assert_eq!(
+            parse_active_target_json(r#"{"kind":"pool"}"#),
+            Some(VpnxActiveTarget::Pool)
+        );
+        assert_eq!(parse_active_target_json(""), None);
+    }
+
+    #[test]
+    fn parses_redacted_overlays_with_token_flag() {
+        let json = r#"[
+            {
+                "id": "ovl-1",
+                "url": "https://raw.githubusercontent.com/user/repo/main/rules.yaml",
+                "label": "raw.githubusercontent.com/rules.yaml",
+                "name": "rules.yaml",
+                "source": "raw.githubusercontent.com",
+                "has_token": true,
+                "updated_at": 1700000123,
+                "error": null
+            },
+            {
+                "id": "ovl-2",
+                "url": "https://example.com/public.yaml",
+                "label": "example.com/public.yaml",
+                "name": "public.yaml",
+                "source": "example.com",
+                "has_token": false,
+                "builtin": true
+            }
+        ]"#;
+        let overlays = parse_overlays_json(json);
+        assert_eq!(overlays.len(), 2);
+        assert_eq!(overlays[0].id, "ovl-1");
+        assert_eq!(overlays[0].remove_key(), "ovl-1");
+        assert!(overlays[0].has_token);
+        assert!(!overlays[0].builtin);
+        assert_eq!(overlays[0].label, "raw.githubusercontent.com/rules.yaml");
+        assert!(!overlays[1].has_token);
+        assert!(overlays[1].builtin);
+        assert!(parse_overlays_json("").is_empty());
+    }
+
+    #[test]
+    fn parses_dpi_autotune_json_payload() {
+        let info = parse_dpi_autotune_json(
+            r#"{"id":"tls-split-seqovl","name":"TLS split + seqovl","description":"Split ClientHello with sequence overlap"}"#,
+        )
+        .unwrap();
+        assert_eq!(info.id, "tls-split-seqovl");
+        assert_eq!(info.name, "TLS split + seqovl");
+        assert_eq!(info.description, "Split ClientHello with sequence overlap");
+        assert_eq!(info.state, "");
+
+        let with_state = parse_dpi_autotune_json(
+            r#"{"id":"tls-split-seqovl","name":"TLS split + seqovl","state":"running"}"#,
+        )
+        .unwrap();
+        assert_eq!(with_state.description, "");
+        assert_eq!(with_state.state, "running");
+        assert!(parse_dpi_autotune_json("").is_none());
+    }
+
+    #[test]
+    fn notifies_on_unexpected_disconnect_and_expiry() {
+        let notif = NotificationSubscriber::new();
+        maybe_notify_state_transition(&notif, VpnxState::Up, VpnxState::Error, "mihomo failed");
+        assert_eq!(notif.get().notifications.len(), 1);
+        assert_eq!(
+            notif.get().notifications[0].summary,
+            "VPNx disconnected with error"
+        );
+        maybe_notify_state_transition(&notif, VpnxState::Error, VpnxState::Up, "");
+        assert!(notif.get().notifications.is_empty());
+
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let expiring = SubscriptionInfo {
+            configured: true,
+            title: Some("Main".into()),
+            expire: Some(now + 24 * 3600),
+            ..Default::default()
+        };
+        let mut notified_expire = None;
+        maybe_notify_subscription_expiry(&notif, &expiring, &mut notified_expire);
+        assert_eq!(notif.get().notifications.len(), 1);
+        assert_eq!(notified_expire, expiring.expire);
+        // Second call with same expiry does not duplicate.
+        maybe_notify_subscription_expiry(&notif, &expiring, &mut notified_expire);
+        assert_eq!(notif.get().notifications.len(), 1);
     }
 }

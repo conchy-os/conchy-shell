@@ -23,7 +23,8 @@ use crate::bar::look::Look;
 use crate::bar::modules::{
     self as bar_widgets, ActiveWindowConfig, BarWidgetMeta, BatteryConfig, ClockConfig,
     KeyboardLayoutConfig, MprisConfig as BarMprisConfig, SysInfoConfig as BarSysInfoConfig,
-    TrayConfig, UpdatesConfig as BarUpdatesConfig, WorkspacesConfig as BarWorkspacesConfig,
+    TrayConfig, UpdatesConfig as BarUpdatesConfig, VpnxConfig as BarVpnxConfig,
+    WorkspacesConfig as BarWorkspacesConfig,
 };
 use crate::config::{Config, FrameConfig};
 use crate::control_center::ControlCenterConfig;
@@ -433,6 +434,7 @@ fn widget_field(widget: &BarWidgetMeta) -> Option<Field<crate::bar::config::Modu
             |m: &M| &m.updates,
             |m: &mut M| &mut m.updates,
         ),
+        "Vpnx" => Field::nested("vpnx", label, |m: &M| &m.vpnx, |m: &mut M| &mut m.vpnx),
         _ => return None,
     };
     Some(field.icon(widget.icon).describe(widget.description))
@@ -585,6 +587,25 @@ impl Editable for BarUpdatesConfig {
             )
             .range(1.0, 24.0)
             .unit("h"),
+        ]
+    }
+}
+
+impl Editable for BarVpnxConfig {
+    fn title() -> &'static str {
+        "VPNx"
+    }
+
+    fn fields() -> Vec<Field<Self>> {
+        vec![
+            Field::toggle("show_label", "Show server/mode label", lens!(show_label)),
+            Field::toggle("show_when_off", "Show when disconnected", lens!(show_when_off)),
+            Field::toggle(
+                "click_toggles",
+                "Click toggles VPN",
+                lens!(click_toggles),
+            )
+            .describe("Left-click toggles VPN instead of opening Control Center (right-click always toggles)"),
         ]
     }
 }
@@ -1369,6 +1390,7 @@ mod tests {
         keys_resolve::<ActiveWindowConfig>();
         keys_resolve::<KeyboardLayoutConfig>();
         keys_resolve::<BarUpdatesConfig>();
+        keys_resolve::<BarVpnxConfig>();
         keys_resolve::<LauncherConfig>();
         keys_resolve::<LauncherModulesConfig>();
         keys_resolve::<ShellConfig>();

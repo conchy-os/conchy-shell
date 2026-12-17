@@ -159,6 +159,7 @@ pub(crate) async fn init_services() -> anyhow::Result<Services> {
 
     let notification = services::NotificationSubscriber::new();
     let updates = services::UpdatesSubscriber::new(Some(notification.clone()));
+    let vpnx = services::VpnxSubscriber::with_notifications(Some(notification.clone()));
     Ok(Services {
         applications: services::ApplicationsService::new(),
         audio: services::AudioSubscriber::new(),
@@ -177,7 +178,7 @@ pub(crate) async fn init_services() -> anyhow::Result<Services> {
         tray: services::TraySubscriber::new(),
         updates,
         upower: services::UPowerSubscriber::new(),
-        vpnx: services::VpnxSubscriber::new(),
+        vpnx,
         wallpaper: services::WallpaperSubscriber::new(),
     })
 }

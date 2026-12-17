@@ -13,6 +13,7 @@ pub(crate) mod style;
 pub mod sysinfo;
 mod tray;
 pub mod updates;
+pub mod vpnx;
 mod widget;
 mod workspaces;
 
@@ -27,6 +28,7 @@ pub use settings::SettingsConfig;
 pub use sysinfo::SysInfoConfig;
 pub use tray::TrayConfig;
 pub use updates::UpdatesConfig;
+pub use vpnx::VpnxConfig;
 pub(crate) use widget::{BarWidget, BarWidgetShell, boxed};
 pub use widget::{BarWidgetDescriptor, BarWidgetMeta, Widget};
 pub use workspaces::WorkspacesConfig;
@@ -34,7 +36,7 @@ pub use workspaces::WorkspacesConfig;
 use gpui::App;
 
 /// Every widget the config can name, in the order the editor lists them.
-pub static REGISTRY: [BarWidgetDescriptor; 12] = [
+pub static REGISTRY: [BarWidgetDescriptor; 13] = [
     launcher_btn::descriptor(),
     workspaces::descriptor(),
     sysinfo::descriptor(),
@@ -44,6 +46,7 @@ pub static REGISTRY: [BarWidgetDescriptor; 12] = [
     mpris::descriptor(),
     crate::notification::widget::descriptor(),
     updates::descriptor(),
+    vpnx::descriptor(),
     tray::descriptor(),
     keyboard_layout::descriptor(),
     settings::descriptor(),

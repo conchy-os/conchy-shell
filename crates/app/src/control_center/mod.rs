@@ -71,6 +71,11 @@ pub struct ControlCenter {
 impl ControlCenter {
     /// Create a new control center panel.
     pub fn new(cx: &mut Context<Self>) -> Self {
+        Self::new_expanded(ExpandedSection::None, cx)
+    }
+
+    /// Create a new control center panel with an initial expanded section.
+    pub fn new_expanded(initial: ExpandedSection, cx: &mut Context<Self>) -> Self {
         // Each of these feeds a row shown while every section is collapsed.
         watch(cx, AppState::audio(cx).subscribe(), |_, _, cx| cx.notify());
         watch(cx, AppState::bluetooth(cx).subscribe(), |_, _, cx| {
@@ -91,14 +96,18 @@ impl ControlCenter {
         watch(cx, AppState::upower(cx).subscribe(), |_, _, cx| cx.notify());
         watch(cx, AppState::vpnx(cx).subscribe(), |_, _, cx| cx.notify());
 
-        ControlCenter {
+        let mut panel = ControlCenter {
             expanded: ExpandedSection::None,
             focus_handle: cx.focus_handle(),
             wifi: None,
             vpnx: None,
             section_watch: None,
             refocus: false,
+        };
+        if initial != ExpandedSection::None {
+            panel.toggle_section(initial, cx);
         }
+        panel
     }
 
     /// Toggle a section's expanded state
