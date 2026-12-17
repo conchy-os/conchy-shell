@@ -23,6 +23,7 @@ pub mod default_apps_page;
 mod displays_model;
 pub mod displays_page;
 mod dock_preview;
+pub mod files_page;
 mod form;
 mod frame_preview;
 mod input_model;

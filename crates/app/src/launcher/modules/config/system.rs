@@ -17,11 +17,12 @@ use super::appearance_model::AppearanceModel;
 use super::autostart_page::AutostartPage;
 use super::default_apps_page::DefaultAppsPage;
 use super::displays_model::DisplayModel;
+use super::files_page::FilesPage;
 use super::input_model::InputModel;
 use super::session_restore_page::{self, SessionRestorePage};
 use super::{
     about_page, appearance_page, autostart_page, bluetooth_page, default_apps_page, displays_page,
-    keyboard_page, mouse_page, network_page, sound_page,
+    files_page, keyboard_page, mouse_page, network_page, sound_page,
 };
 use crate::launcher::action::{Action, ActionPanel, Outcome};
 use crate::launcher::content::Item;
@@ -40,6 +41,7 @@ pub struct System {
     autostart: Entity<AutostartPage>,
     session_restore: Entity<SessionRestorePage>,
     default_apps: Entity<DefaultAppsPage>,
+    files: Entity<FilesPage>,
     about: Rc<SystemInfo>,
 }
 
@@ -58,6 +60,8 @@ impl System {
             .detach();
         let default_apps = cx.new(|cx| DefaultAppsPage::new(cx));
         cx.observe(&default_apps, |_, _, cx| cx.notify()).detach();
+        let files = cx.new(FilesPage::new);
+        cx.observe(&files, |_, _, cx| cx.notify()).detach();
 
         let network = AppState::network(cx);
         watch(cx, network.subscribe(), |_, _, cx| cx.notify());
@@ -73,6 +77,7 @@ impl System {
             autostart,
             session_restore,
             default_apps,
+            files,
             about: Rc::new(get_system_info()),
         }
     }
@@ -92,6 +97,7 @@ impl System {
             keyboard_page::item(&self.input, cx),
             displays_page::item(&self.displays, cx),
             default_apps_page::item(&self.default_apps),
+            files_page::item(&self.files),
             autostart_page::item(&self.autostart),
             session_restore_page::item(&self.session_restore),
         ]
