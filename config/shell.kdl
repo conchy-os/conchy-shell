@@ -191,6 +191,7 @@ notification {
 control_center {
     power_actions {
         sleep "loginctl suspend 2>/dev/null || zzz 2>/dev/null || systemctl suspend"
+        hibernate "loginctl hibernate"
         reboot "loginctl reboot 2>/dev/null || reboot 2>/dev/null || systemctl reboot"
         poweroff "loginctl poweroff 2>/dev/null || poweroff 2>/dev/null || systemctl poweroff"
     }

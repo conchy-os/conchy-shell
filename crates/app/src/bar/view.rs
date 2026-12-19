@@ -5,8 +5,8 @@
 use futures::StreamExt;
 use futures_signals::signal::SignalExt;
 use gpui::{
-    AnyElement, App, Bounds, Context, DisplayId, Size, Window, WindowBounds, WindowKind,
-    WindowOptions, layer_shell::*, point, prelude::*, px,
+    AnyElement, App, Bounds, Context, DisplayId, Size, Subscription, Window, WindowBounds,
+    WindowKind, WindowOptions, layer_shell::*, point, prelude::*, px,
 };
 use ui::ActiveTheme;
 use ui::patterns::{BarSegment, BarShape, BarSurface};
@@ -21,17 +21,25 @@ struct Section {
     items: Vec<BarItem>,
     /// One list per entry: what shares a bubble.
     groups: Vec<Vec<Widget>>,
+    _visibility_subscriptions: Vec<Subscription>,
 }
 
 impl Section {
     fn new(items: &[BarItem], ctx: &BarCtx, cx: &mut Context<Bar>) -> Self {
+        let groups: Vec<_> = items
+            .iter()
+            .map(|item| modules::build_many(item.names(), ctx, cx))
+            .filter(|group| !group.is_empty())
+            .collect();
+        let visibility_subscriptions = groups
+            .iter()
+            .flatten()
+            .map(|widget| widget.observe_visibility(cx))
+            .collect();
         Self {
             items: items.to_vec(),
-            groups: items
-                .iter()
-                .map(|item| modules::build_many(item.names(), ctx, cx))
-                .filter(|group| !group.is_empty())
-                .collect(),
+            groups,
+            _visibility_subscriptions: visibility_subscriptions,
         }
     }
 
@@ -51,19 +59,26 @@ impl Section {
 
     /// One segment per entry, in every style; the style only decides what
     /// the segment paints.
-    fn render(&self, ctx: &BarCtx) -> Vec<AnyElement> {
+    fn render(&self, ctx: &BarCtx, cx: &App) -> Vec<AnyElement> {
         let segment = ctx.segment;
         self.groups
             .iter()
-            .map(|group| {
-                BarSegment::new(ctx.vertical)
-                    .fill(segment.fill)
-                    .border(segment.border)
-                    .radius(segment.radius)
-                    .thickness(Some(segment.thickness))
-                    .padding(segment.padding)
-                    .children(group.iter().map(Widget::render))
-                    .into_any_element()
+            .filter_map(|group| {
+                let mut widgets = group
+                    .iter()
+                    .filter(|widget| widget.is_visible(cx))
+                    .peekable();
+                widgets.peek()?;
+                Some(
+                    BarSegment::new(ctx.vertical)
+                        .fill(segment.fill)
+                        .border(segment.border)
+                        .radius(segment.radius)
+                        .thickness(Some(segment.thickness))
+                        .padding(segment.padding)
+                        .children(widgets.map(Widget::render))
+                        .into_any_element(),
+                )
             })
             .collect()
     }
@@ -138,9 +153,9 @@ impl Render for Bar {
             .padding(ctx.end_padding)
             .inset(ctx.segment.inset)
             .segment_gap(ctx.segment.gap)
-            .start(self.start.render(&ctx))
-            .center(self.center.render(&ctx))
-            .end(self.end.render(&ctx))
+            .start(self.start.render(&ctx, cx))
+            .center(self.center.render(&ctx, cx))
+            .end(self.end.render(&ctx, cx))
     }
 }
 

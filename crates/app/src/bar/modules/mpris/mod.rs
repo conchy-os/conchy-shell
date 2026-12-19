@@ -89,10 +89,8 @@ impl Mpris {
 
     /// The track as `(title, artist)`: the title in full ink, the artist
     /// muted after it. A player with no metadata shows its name alone.
-    fn label(&self) -> (String, Option<String>) {
-        let Some(player) = self.primary_player() else {
-            return ("No media".to_string(), None);
-        };
+    fn label(&self) -> Option<(String, Option<String>)> {
+        let player = self.primary_player()?;
 
         if let Some(metadata) = &player.metadata {
             let artist = metadata
@@ -101,13 +99,15 @@ impl Mpris {
                 .map(|artists| artists.join(", "))
                 .filter(|artist| !artist.is_empty());
             match (&metadata.title, artist) {
-                (Some(title), artist) if !title.is_empty() => return (title.clone(), artist),
-                (_, Some(artist)) => return (artist, None),
+                (Some(title), artist) if !title.is_empty() => {
+                    return Some((title.clone(), artist));
+                }
+                (_, Some(artist)) => return Some((artist, None)),
                 _ => {}
             }
         }
 
-        (player.name(), None)
+        Some((player.name(), None))
     }
 
     /// A vertical bar has no room for a title, so it shows the state alone.
@@ -116,7 +116,7 @@ impl Mpris {
         // Roughly how many characters the configured width holds, so the cut
         // lands on a word; `truncate` still guards the pixels.
         let chars = (max_width / f32::from(ctx.rhythm.icon()) * 2.) as usize;
-        let label = (!ctx.vertical).then(|| self.label());
+        let label = if ctx.vertical { None } else { self.label() };
 
         ButtonLike::new("mpris-widget")
             .style(ButtonStyle::Transparent)
@@ -158,6 +158,10 @@ impl Mpris {
 impl BarWidget for Mpris {
     fn is_interactive(&self) -> bool {
         true
+    }
+
+    fn is_visible(&self, _cx: &App) -> bool {
+        !self.data.players.is_empty()
     }
 
     fn render_vertical(

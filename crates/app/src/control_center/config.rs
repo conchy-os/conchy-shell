@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct PowerActionsConfig {
     pub sleep: String,
+    pub hibernate: String,
     pub reboot: String,
     pub poweroff: String,
 }
@@ -16,6 +17,7 @@ impl Default for PowerActionsConfig {
         Self {
             sleep: "loginctl suspend 2>/dev/null || zzz 2>/dev/null || systemctl suspend"
                 .to_string(),
+            hibernate: "loginctl hibernate".to_string(),
             reboot: "loginctl reboot 2>/dev/null || reboot 2>/dev/null || systemctl reboot"
                 .to_string(),
             poweroff: "loginctl poweroff 2>/dev/null || poweroff 2>/dev/null || systemctl poweroff"

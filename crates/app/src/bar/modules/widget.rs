@@ -6,7 +6,9 @@
 //! Each widget directory exposes a [`BarWidgetDescriptor`]; `mod.rs` lists
 //! them once.
 
-use gpui::{AnyElement, App, AppContext, Context, Empty, Entity, IntoElement, Window};
+use gpui::{
+    AnyElement, App, AppContext, Context, Empty, Entity, IntoElement, Subscription, Window,
+};
 use ui::IconName;
 use ui::patterns::BarChip;
 
@@ -181,6 +183,23 @@ pub struct Widget {
 impl Widget {
     pub fn render(&self) -> AnyElement {
         self.host.clone().into_any_element()
+    }
+
+    pub fn is_visible(&self, cx: &App) -> bool {
+        self.host.read(cx).widget.chrome(cx).2
+    }
+
+    /// An empty widget can disappear entirely, including the segment that
+    /// contains it. Only visibility changes require relayout of the whole bar.
+    pub fn observe_visibility<T: 'static>(&self, cx: &mut Context<T>) -> Subscription {
+        let mut visible = self.is_visible(cx);
+        cx.observe(&self.host, move |_, host, cx| {
+            let current = host.read(cx).widget.chrome(cx).2;
+            if visible != current {
+                visible = current;
+                cx.notify();
+            }
+        })
     }
 
     /// Hand the widget a new placement; a no-op when nothing changed.

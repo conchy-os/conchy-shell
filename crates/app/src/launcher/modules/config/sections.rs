@@ -1121,6 +1121,12 @@ impl Editable for ControlCenterConfig {
             )
             .hint(TextHint::Command),
             Field::text(
+                "power_actions.hibernate",
+                "Hibernate command",
+                lens!(power_actions.hibernate),
+            )
+            .hint(TextHint::Command),
+            Field::text(
                 "power_actions.reboot",
                 "Reboot command",
                 lens!(power_actions.reboot),

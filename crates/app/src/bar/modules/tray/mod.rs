@@ -285,6 +285,10 @@ impl BarWidget for Tray {
         BarWidgetShell::Group
     }
 
+    fn is_visible(&self, _cx: &App) -> bool {
+        !self.data.items.is_empty()
+    }
+
     fn render_vertical(
         &mut self,
         ctx: &BarCtx,

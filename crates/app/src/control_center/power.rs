@@ -30,6 +30,13 @@ fn render_power_actions(config: &PowerActionsConfig, cx: &App) -> impl IntoEleme
             cx,
         ))
         .child(render_action_button(
+            "power-action-hibernate",
+            IconName::HardDrive,
+            "Hibernate",
+            &config.hibernate,
+            cx,
+        ))
+        .child(render_action_button(
             "power-action-reboot",
             IconName::Refresh,
             "Reboot",
