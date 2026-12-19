@@ -200,12 +200,12 @@ impl BluetoothDbus<'_> {
     }
 
     /// Pair with a device.
-    pub async fn pair_device(&self, device_path: &OwnedObjectPath) -> zbus::Result<()> {
-        let device = DeviceProxy::builder(self.bluez.inner().connection())
-            .path(device_path)?
-            .build()
-            .await?;
-        device.pair().await
+    pub async fn pair_device(&self, device_path: &OwnedObjectPath) -> Result<()> {
+        super::agent::pair_device(device_path).await?;
+        // Pair establishes the bond and discovers services. Connect the
+        // profiles as well so the "Pair & connect" action is complete.
+        self.connect_device(device_path).await?;
+        Ok(())
     }
 
     /// Connect to a device.
@@ -214,7 +214,14 @@ impl BluetoothDbus<'_> {
             .path(device_path)?
             .build()
             .await?;
-        device.connect().await
+        match device.connect().await {
+            Err(zbus::Error::MethodError(name, _, _))
+                if name.as_str() == "org.bluez.Error.AlreadyConnected" =>
+            {
+                Ok(())
+            }
+            result => result,
+        }
     }
 
     /// Disconnect from a device.

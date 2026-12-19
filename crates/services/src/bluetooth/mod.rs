@@ -3,6 +3,7 @@
 //! This module provides a reactive subscriber for monitoring and controlling
 //! Bluetooth adapters and devices using BlueZ D-Bus interface.
 
+mod agent;
 mod dbus;
 mod types;
 
@@ -14,6 +15,7 @@ use futures_signals::signal::Mutable;
 use futures_util::StreamExt;
 use futures_util::stream::{BoxStream, select_all};
 use inotify::{Inotify, WatchMask};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::task::AbortHandle;
@@ -332,6 +334,44 @@ async fn run_listener(data: Mutable<BluetoothData>, conn: zbus::Connection) -> a
             .map(|_| "interfaces removed")
             .boxed(),
     ];
+
+    // Pairing, connecting, and disconnecting update existing Device1 objects;
+    // they need not add or remove a BlueZ interface.
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender("org.bluez")?
+        .interface("org.freedesktop.DBus.Properties")?
+        .member("PropertiesChanged")?
+        .path_namespace("/org/bluez")?
+        .arg0ns("org.bluez")?
+        .build();
+    let device_changes = zbus::MessageStream::for_match_rule(rule, &conn, Some(64)).await?;
+    changes.push(
+        device_changes
+            .filter_map(|msg| {
+                std::future::ready(msg.ok().and_then(|msg| {
+                    let (interface, changed, invalidated) = msg
+                        .body()
+                        .deserialize::<(
+                            String,
+                            HashMap<String, zbus::zvariant::OwnedValue>,
+                            Vec<String>,
+                        )>()
+                        .ok()?;
+                    match interface.as_str() {
+                        "org.bluez.Device1" | "org.bluez.Battery1" => Some("device changed"),
+                        "org.bluez.Adapter1"
+                            if changed.contains_key("Discoverable")
+                                || invalidated.iter().any(|key| key == "Discoverable") =>
+                        {
+                            Some("discoverable state changed")
+                        }
+                        _ => None,
+                    }
+                }))
+            })
+            .boxed(),
+    );
 
     if let Some(adapter) = &bluetooth.adapter {
         changes.push(
