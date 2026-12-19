@@ -32,9 +32,11 @@ actions!(
     ]
 );
 
+const LAUNCHER_CONTEXT: &str = "Launcher && !WifiPassword";
+
 pub fn register(cx: &mut App) {
     // A nested WiFi password field owns its keys while focused.
-    let launcher = Some("Launcher && !WifiPassword");
+    let launcher = Some(LAUNCHER_CONTEXT);
     // Launcher bindings (arrows + safe vim-ish defaults).
     cx.bind_keys([
         KeyBinding::new("escape", Cancel, launcher),
@@ -112,4 +114,23 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("shift-left", SelectLeft, ctx),
         KeyBinding::new("shift-right", SelectRight, ctx),
     ]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{KeyBindingContextPredicate, KeyContext};
+
+    #[test]
+    fn launcher_keys_are_disabled_when_wifi_password_is_focused() {
+        let launcher = KeyContext::parse("Launcher").unwrap();
+        let password = KeyContext::parse("WifiPassword").unwrap();
+        let predicate = KeyBindingContextPredicate::parse(LAUNCHER_CONTEXT).unwrap();
+        assert!(
+            predicate
+                .depth_of(std::slice::from_ref(&launcher))
+                .is_some()
+        );
+        assert!(predicate.depth_of(&[launcher, password]).is_none());
+    }
 }
