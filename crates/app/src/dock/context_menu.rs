@@ -10,6 +10,7 @@ use ui::{
     h_flex, nested_radius, v_flex,
 };
 
+use crate::config::ActiveConfig;
 use crate::keybinds::Cancel;
 use crate::state::AppState;
 use crate::windows::{ShellPanel, ShellWindows};
@@ -21,7 +22,7 @@ use super::{DOCK_CONTEXT_MENU_VERTICAL_PADDING, dock_item_can_be_pinned, toggle_
 /// renders: the header, then one per action and one per listed window.
 pub(super) fn row_count(item: &DockItem) -> usize {
     let windows = item.windows.len();
-    1 + usize::from(item.exec.is_some())
+    1 + usize::from(item.application.is_some())
         + if windows > 1 { windows } else { 0 }
         + usize::from(dock_item_can_be_pinned(item))
         + usize::from(windows > 0)
@@ -185,18 +186,10 @@ impl DockContextMenu {
 }
 
 /// Start the app again, from what the dock knows of it.
-fn launch(item: &DockItem) {
-    let Some(exec) = &item.exec else { return };
-    services::Application {
-        name: item.name.clone(),
-        exec: exec.clone(),
-        icon: None,
-        icon_path: item.icon_path.clone(),
-        description: None,
-        desktop_file: std::path::PathBuf::from(&item.key),
-        startup_wm_class: None,
+fn launch(item: &DockItem, cx: &mut gpui::App) {
+    if let Some(app) = &item.application {
+        app.launch(&cx.config().launcher.modules.shell.terminal);
     }
-    .launch();
 }
 
 impl Focusable for DockContextMenu {
@@ -228,14 +221,8 @@ impl Render for DockContextMenu {
             .child(self.header())
             .child(Divider::horizontal());
 
-        if item.exec.is_some() {
-            menu = menu.child(self.entry(
-                "new-window",
-                IconName::Plus,
-                "New window",
-                |item, _| launch(item),
-                cx,
-            ));
+        if item.application.is_some() {
+            menu = menu.child(self.entry("new-window", IconName::Plus, "New window", launch, cx));
         }
         if windows > 1 {
             menu = menu.children(

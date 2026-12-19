@@ -7,6 +7,7 @@ use services::Application;
 use ui::IconName;
 
 use self::config::AppsConfig;
+use crate::config::ActiveConfig;
 use crate::launcher::action::{Action, ActionPanel, Outcome};
 use crate::launcher::content::{Content, Detail, Item, ItemIcon, List, Metadata};
 use crate::launcher::page::{LauncherPage, ModuleDescriptor, ModuleMeta};
@@ -60,8 +61,8 @@ fn actions(app: &Application) -> ActionPanel {
     let shown = app.clone();
     ActionPanel::new()
         .action(
-            Action::new("Open", move |_, _| {
-                launch.launch();
+            Action::new("Open", move |_, cx| {
+                launch.launch(&cx.config().launcher.modules.shell.terminal);
                 Outcome::Close
             })
             .icon(IconName::ExternalLink),
@@ -99,8 +100,8 @@ fn detail(app: &Application) -> Detail {
         ))
         .actions(
             ActionPanel::new()
-                .action(Action::new("Open", move |_, _| {
-                    launch.launch();
+                .action(Action::new("Open", move |_, cx| {
+                    launch.launch(&cx.config().launcher.modules.shell.terminal);
                     Outcome::Close
                 }))
                 .action(Action::copy(app.exec.clone()).title("Copy Command")),

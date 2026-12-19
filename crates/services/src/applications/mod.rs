@@ -5,21 +5,22 @@
 
 pub mod icons;
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::thread;
 
 use tracing::{debug, error, warn};
 
 /// Represents a desktop application entry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Application {
     /// Application name.
     pub name: String,
     /// Exec command.
     pub exec: String,
+    /// Whether the app requires a terminal emulator.
+    pub terminal: bool,
     /// Icon name or path.
     pub icon: Option<String>,
     /// Resolved icon filesystem path (for rendering).
@@ -35,41 +36,60 @@ pub struct Application {
 
 impl Application {
     /// Launch the application.
-    pub fn launch(&self) {
-        let exec = self.exec.clone();
-        let name = self.name.clone();
+    pub fn launch(&self, preferred_terminal: &str) {
+        let Some(argv) = self.launch_args() else {
+            warn!("Invalid desktop entry Exec for {}", self.name);
+            return;
+        };
+        debug!("Launching application: {}", self.name);
+        let result = if self.terminal {
+            crate::spawn_terminal(preferred_terminal, &argv)
+        } else {
+            let mut command = Command::new(&argv[0]);
+            command.args(&argv[1..]);
+            crate::spawn_reaped(command, self.name.clone())
+        };
+        if let Err(err) = result {
+            error!("Failed to launch {}: {err}", self.name);
+        }
+    }
 
-        thread::spawn(move || {
-            // Remove field codes like %f, %F, %u, %U, etc.
-            let exec_cleaned = exec
-                .replace("%f", "")
-                .replace("%F", "")
-                .replace("%u", "")
-                .replace("%U", "")
-                .replace("%d", "")
-                .replace("%D", "")
-                .replace("%n", "")
-                .replace("%N", "")
-                .replace("%i", "")
-                .replace("%c", "")
-                .replace("%k", "");
-
-            debug!("Launching application: {} ({})", name, exec_cleaned.trim());
-
-            match Command::new("sh").args(["-c", &exec_cleaned]).spawn() {
-                Ok(mut child) => {
-                    debug!("Application launched: {}", name);
-                    match child.wait() {
-                        Ok(status) if !status.success() => {
-                            warn!("Application exited with {status}: {name}");
-                        }
-                        Err(e) => error!("Failed to reap {}: {}", name, e),
-                        _ => {}
-                    }
+    /// Expand desktop-entry field codes after splitting the command. No shell
+    /// interprets the result, so values such as names containing spaces or
+    /// shell metacharacters remain single arguments.
+    fn launch_args(&self) -> Option<Vec<String>> {
+        let mut argv = Vec::new();
+        for token in shlex::split(&self.exec)? {
+            if token == "%i" {
+                if let Some(icon) = &self.icon {
+                    argv.extend(["--icon".to_string(), icon.clone()]);
                 }
-                Err(e) => error!("Failed to launch {}: {}", name, e),
+                continue;
             }
-        });
+            let mut expanded = String::new();
+            let mut chars = token.chars();
+            while let Some(c) = chars.next() {
+                if c != '%' {
+                    expanded.push(c);
+                    continue;
+                }
+                match chars.next() {
+                    Some('%') => expanded.push('%'),
+                    Some('c') => expanded.push_str(&self.name),
+                    Some('k') => expanded.push_str(&self.desktop_file.to_string_lossy()),
+                    Some('f' | 'F' | 'u' | 'U' | 'd' | 'D' | 'n' | 'N' | 'i' | 'v' | 'm') => {}
+                    Some(other) => {
+                        expanded.push('%');
+                        expanded.push(other);
+                    }
+                    None => expanded.push('%'),
+                }
+            }
+            if !expanded.is_empty() || token.is_empty() {
+                argv.push(expanded);
+            }
+        }
+        (!argv.is_empty() && !argv[0].is_empty()).then_some(argv)
     }
 
     /// Get the icon name for lookup (without path or extension).
@@ -164,26 +184,28 @@ impl Default for ApplicationsService {
 
 /// Scan for desktop applications in standard XDG directories.
 fn scan_applications() -> Vec<Application> {
-    let mut seen = HashMap::new();
+    scan_application_dirs(&get_application_dirs())
+}
 
-    // Standard XDG directories for desktop entries
-    let dirs = get_application_dirs();
-
+fn scan_application_dirs(dirs: &[PathBuf]) -> Vec<Application> {
+    let mut seen = HashSet::new();
+    let mut apps = Vec::new();
     for dir in dirs {
-        if let Ok(entries) = fs::read_dir(&dir) {
+        if let Ok(entries) = fs::read_dir(dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
+                // XDG directories are ordered from highest to lowest priority.
+                // A user entry, including Hidden=true, masks the same desktop ID.
                 if path.extension().map(|e| e == "desktop").unwrap_or(false)
+                    && seen.insert(entry.file_name())
                     && let Some(app) = parse_desktop_file(&path)
                 {
-                    // Use name as key to deduplicate (user entries override system)
-                    seen.insert(app.name.clone(), app);
+                    apps.push(app);
                 }
             }
         }
     }
 
-    let mut apps: Vec<_> = seen.into_values().collect();
     apps.sort_by_key(|a| a.name.to_lowercase());
     apps
 }
@@ -221,6 +243,7 @@ fn parse_desktop_file(path: &PathBuf) -> Option<Application> {
     let mut icon = None;
     let mut description = None;
     let mut startup_wm_class = None;
+    let mut terminal = false;
     let mut no_display = false;
     let mut hidden = false;
     let mut in_desktop_entry = false;
@@ -244,6 +267,7 @@ fn parse_desktop_file(path: &PathBuf) -> Option<Application> {
             match key {
                 "Name" if name.is_none() => name = Some(value.to_string()),
                 "Exec" => exec = Some(value.to_string()),
+                "Terminal" => terminal = value.eq_ignore_ascii_case("true"),
                 "Icon" => icon = Some(value.to_string()),
                 "Comment" if description.is_none() => description = Some(value.to_string()),
                 "GenericName" if description.is_none() => description = Some(value.to_string()),
@@ -268,6 +292,7 @@ fn parse_desktop_file(path: &PathBuf) -> Option<Application> {
     Some(Application {
         name,
         exec,
+        terminal,
         icon,
         icon_path,
         description,
@@ -322,12 +347,84 @@ mod tests {
         Application {
             name: name.to_string(),
             exec: exec.to_string(),
+            terminal: false,
             icon: None,
             icon_path: None,
             description: None,
             desktop_file: PathBuf::from(format!("/usr/share/applications/{name}.desktop")),
             startup_wm_class: startup_wm_class.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn terminal_desktop_entry_preserves_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("btop.desktop");
+        fs::write(
+            &path,
+            "[Desktop Entry]\nName=Process Viewer\nExec=btop --label \"with spaces\" %f %c %k %%f\nTerminal=true\n",
+        )
+        .unwrap();
+        let app = parse_desktop_file(&path).unwrap();
+        assert!(app.terminal);
+        assert_eq!(
+            app.launch_args().unwrap(),
+            [
+                "btop",
+                "--label",
+                "with spaces",
+                "Process Viewer",
+                path.to_str().unwrap(),
+                "%f"
+            ]
+        );
+    }
+
+    #[test]
+    fn desktop_entry_arguments_are_not_shell_commands() {
+        let app = app(
+            "Test",
+            "test-app \"$(touch should-not-exist)\" ';' %u",
+            None,
+        );
+        assert!(!app.terminal);
+        assert_eq!(
+            app.launch_args().unwrap(),
+            ["test-app", "$(touch should-not-exist)", ";"]
+        );
+    }
+
+    #[test]
+    fn user_desktop_entries_mask_their_system_desktop_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let user = dir.path().join("user");
+        let system = dir.path().join("system");
+        fs::create_dir_all(&user).unwrap();
+        fs::create_dir_all(&system).unwrap();
+        fs::write(
+            user.join("btop.desktop"),
+            "[Desktop Entry]\nName=My btop\nExec=btop\nTerminal=true\n",
+        )
+        .unwrap();
+        fs::write(
+            system.join("btop.desktop"),
+            "[Desktop Entry]\nName=btop\nExec=btop\nTerminal=false\n",
+        )
+        .unwrap();
+        fs::write(
+            user.join("hidden.desktop"),
+            "[Desktop Entry]\nHidden=true\n",
+        )
+        .unwrap();
+        fs::write(
+            system.join("hidden.desktop"),
+            "[Desktop Entry]\nName=Hidden application\nExec=hidden\n",
+        )
+        .unwrap();
+        let apps = scan_application_dirs(&[user, system]);
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].name, "My btop");
+        assert!(apps[0].terminal);
     }
 
     #[test]

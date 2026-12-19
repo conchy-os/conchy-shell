@@ -19,7 +19,7 @@ pub struct DockItem {
     pub is_pinned: bool,
     pub windows: Vec<services::Window>,
     /// `Some` when this item can be launched (found in the app catalog).
-    pub exec: Option<String>,
+    pub application: Option<services::Application>,
 }
 
 impl DockItem {
@@ -58,7 +58,7 @@ pub fn build_dock_items(
                 icon_path: app.icon_path.clone(),
                 is_pinned: true,
                 windows: Vec::new(),
-                exec: Some(app.exec.clone()),
+                application: Some(app.clone()),
             });
         }
     }
@@ -80,7 +80,7 @@ pub fn build_dock_items(
                 icon_path: matched.and_then(|a| a.icon_path.clone()),
                 is_pinned: false,
                 windows: vec![window.clone()],
-                exec: matched.map(|a| a.exec.clone()),
+                application: matched.cloned(),
             });
         }
     }
@@ -97,6 +97,7 @@ mod tests {
         services::Application {
             name: name.to_string(),
             exec: exec.to_string(),
+            terminal: false,
             icon: None,
             icon_path: None,
             description: None,
@@ -144,7 +145,10 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert!(!items[0].is_pinned);
         assert_eq!(items[0].windows.len(), 2);
-        assert_eq!(items[0].exec.as_deref(), Some("kitty"));
+        assert_eq!(
+            items[0].application.as_ref().map(|app| app.exec.as_str()),
+            Some("kitty")
+        );
     }
 
     #[test]
@@ -153,7 +157,7 @@ mod tests {
         let items = build_dock_items(&windows, &[], &[]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].name, "some-unknown-app");
-        assert_eq!(items[0].exec, None);
+        assert_eq!(items[0].application, None);
         assert!(!items[0].is_pinned);
     }
 

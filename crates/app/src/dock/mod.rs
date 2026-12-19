@@ -96,7 +96,7 @@ fn activation_index(windows: &[services::Window], previous: Option<usize>) -> Op
 }
 
 fn dock_item_can_be_pinned(item: &DockItem) -> bool {
-    item.exec.is_some()
+    item.application.is_some()
 }
 
 fn toggled_pins(pinned: &mut Vec<String>, item_key: &str) {
@@ -435,19 +435,10 @@ impl Dock {
     }
 
     /// Launch a pinned app, focus a single window, or cycle a window group.
-    fn activate(&mut self, item: &DockItem, _cx: &mut Context<Self>) {
+    fn activate(&mut self, item: &DockItem, cx: &mut Context<Self>) {
         if item.windows.is_empty() {
-            if let Some(exec) = &item.exec {
-                services::Application {
-                    name: item.name.clone(),
-                    exec: exec.clone(),
-                    icon: None,
-                    icon_path: item.icon_path.clone(),
-                    description: None,
-                    desktop_file: std::path::PathBuf::from(&item.key),
-                    startup_wm_class: None,
-                }
-                .launch();
+            if let Some(app) = &item.application {
+                app.launch(&cx.config().launcher.modules.shell.terminal);
             }
             return;
         }
@@ -830,6 +821,7 @@ mod tests {
         services::Application {
             name: name.to_string(),
             exec: name.to_string(),
+            terminal: false,
             icon: None,
             icon_path: None,
             description: None,
@@ -1281,10 +1273,10 @@ mod tests {
             icon_path: None,
             is_pinned: false,
             windows: Vec::new(),
-            exec: Some("kitty".to_string()),
+            application: Some(app("Kitty", "kitty.desktop")),
         };
         let unmatched = super::DockItem {
-            exec: None,
+            application: None,
             ..launchable.clone()
         };
 

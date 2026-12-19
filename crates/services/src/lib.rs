@@ -95,7 +95,7 @@ pub use notification::{
 };
 pub use packages::{InstallReason, PackageDetail, PackageSource, PackageSummary, RemovalSafety};
 pub use privacy::{ApplicationNode, Media, PrivacyData, PrivacySubscriber};
-pub use process::spawn_reaped;
+pub use process::{spawn_reaped, spawn_terminal};
 pub use snapshots::{SnapshotBootInfo, SnapshotItem};
 pub use status::ServiceStatus;
 pub use sysinfo::{DiskInfo, NetworkInfo, SysInfoData, SysInfoSubscriber};

@@ -14,21 +14,6 @@ use crate::launcher::page::{LauncherPage, ModuleDescriptor, ModuleMeta};
 
 const ICON: IconName = IconName::SquareTerminal;
 
-/// Tried in order when no terminal is configured, or the configured one is
-/// missing.
-const TERMINALS: &[(&str, &[&str])] = &[
-    ("ghostty", &["-e", "sh", "-c"]),
-    ("kitty", &["--", "sh", "-c"]),
-    ("alacritty", &["-e", "sh", "-c"]),
-    ("wezterm", &["start", "--", "sh", "-c"]),
-    ("foot", &["sh", "-c"]),
-    ("gnome-terminal", &["--", "sh", "-c"]),
-    ("konsole", &["-e", "sh", "-c"]),
-    ("xfce4-terminal", &["-e", "sh", "-c"]),
-    ("xterm", &["-e", "sh", "-c"]),
-    ("x-terminal-emulator", &["-e", "sh", "-c"]),
-];
-
 pub fn descriptor(config: &ShellConfig) -> ModuleDescriptor {
     let terminal = config.terminal.clone();
     ModuleDescriptor::new(
@@ -97,17 +82,8 @@ impl LauncherPage for ShellModule {
 
 /// Keeps the terminal open after the command exits so its output stays.
 fn run_in_terminal(command: String, preferred: String) {
-    let script = format!("{command}; echo ''; echo 'Press Enter to close...'; read");
-    let preferred =
-        (!preferred.is_empty()).then(|| (preferred.as_str(), ["-e", "sh", "-c"].as_slice()));
-
-    for (terminal, args) in preferred.into_iter().chain(TERMINALS.iter().copied()) {
-        let mut cmd = Command::new(terminal);
-        cmd.args(args).arg(&script);
-        if services::spawn_reaped(cmd, terminal).is_ok() {
-            return;
-        }
-        tracing::debug!("Terminal '{terminal}' not available, trying the next");
+    let script = format!("{command}; echo ''; echo 'Press Enter to close...'; read -r _");
+    if let Err(err) = services::spawn_terminal(&preferred, &["sh".into(), "-c".into(), script]) {
+        tracing::warn!("No terminal found to run `{command}`: {err}");
     }
-    tracing::warn!("No terminal found to run `{command}`");
 }

@@ -365,7 +365,13 @@ show-logo true
         let store = ConfigStore::with_dirs(Some(defaults_dir), Some(user_dir.clone()));
 
         let mut expected = load_terminal_config(&store);
-        assert_eq!(expected, TerminalConfig::default());
+        assert_eq!(
+            expected,
+            TerminalConfig {
+                fetch_mode: FetchMode::ThreeDStatic,
+                ..TerminalConfig::default()
+            }
+        );
 
         // Changing non-prompt settings updates terminal.kdl without touching starship.toml.
         let non_prompt_changes = vec![
