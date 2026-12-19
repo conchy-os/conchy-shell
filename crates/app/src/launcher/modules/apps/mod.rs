@@ -11,7 +11,7 @@ use crate::config::ActiveConfig;
 use crate::launcher::action::{Action, ActionPanel, Outcome};
 use crate::launcher::content::{Content, Detail, Item, ItemIcon, List, Metadata};
 use crate::launcher::page::{LauncherPage, ModuleDescriptor, ModuleMeta};
-use crate::state::AppState;
+use crate::state::{AppState, watch};
 
 const ICON: IconName = IconName::Layers;
 
@@ -26,7 +26,12 @@ pub fn descriptor(config: &AppsConfig) -> ModuleDescriptor {
             default: true,
             in_help: true,
         },
-        |_| AppsModule,
+        |cx| {
+            watch(cx, AppState::applications(cx).subscribe(), |_, _, cx| {
+                cx.notify();
+            });
+            AppsModule
+        },
     )
 }
 

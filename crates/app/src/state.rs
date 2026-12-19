@@ -236,6 +236,19 @@ impl AppState {
     pub(crate) fn init(services: Services, cx: &mut App) {
         cx.set_global(Self { services });
         Self::start_services(cx);
+        Self::watch_applications(cx);
+    }
+
+    fn watch_applications(cx: &mut App) {
+        let mut catalog = Self::applications(cx).watch_changes();
+        cx.spawn(async move |cx| {
+            while let Some(apps) = catalog.recv().await {
+                cx.update(|cx| {
+                    cx.global_mut::<Self>().services.applications.replace(apps);
+                });
+            }
+        })
+        .detach();
     }
 
     /// Apply the configured startup mode to every service, starting the

@@ -241,6 +241,10 @@ impl Dock {
             this.update_visibility(cx);
             cx.notify();
         });
+        watch(cx, AppState::applications(cx).subscribe(), |this, _, cx| {
+            this.update_visibility(cx);
+            cx.notify();
+        });
 
         let mut dock = Self {
             display_id,

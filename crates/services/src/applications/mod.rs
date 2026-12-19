@@ -9,7 +9,12 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
 
+use futures_signals::signal::{Mutable, MutableSignal};
+use inotify::{Inotify, WatchMask};
+use tokio::sync::mpsc;
 use tracing::{debug, error, warn};
 
 /// Represents a desktop application entry.
@@ -112,6 +117,7 @@ impl Application {
 #[derive(Debug, Clone)]
 pub struct ApplicationsService {
     apps: Vec<Application>,
+    revision: Mutable<u64>,
 }
 
 impl ApplicationsService {
@@ -119,12 +125,35 @@ impl ApplicationsService {
     pub fn new() -> Self {
         let apps = scan_applications();
         debug!("Found {} applications", apps.len());
-        Self { apps }
+        Self {
+            apps,
+            revision: Mutable::new(0),
+        }
     }
 
     /// Get all applications.
     pub fn all(&self) -> &[Application] {
         &self.apps
+    }
+
+    /// Signals that installed application entries have changed.
+    pub fn subscribe(&self) -> MutableSignal<u64> {
+        self.revision.signal()
+    }
+
+    /// Watch application directories and rescan in a background thread.
+    pub fn watch_changes(&self) -> mpsc::Receiver<Vec<Application>> {
+        watch_application_dirs(get_application_dirs())
+    }
+
+    /// Apply a background scan without notifying consumers when the catalog
+    /// is unchanged.
+    pub fn replace(&mut self, apps: Vec<Application>) {
+        if self.apps != apps {
+            self.apps = apps;
+            self.revision.set(self.revision.get().wrapping_add(1));
+            debug!("Refreshed applications, found {}", self.apps.len());
+        }
     }
 
     /// Filter applications by search query.
@@ -171,8 +200,7 @@ impl ApplicationsService {
 
     /// Rescan for applications.
     pub fn refresh(&mut self) {
-        self.apps = scan_applications();
-        debug!("Refreshed applications, found {}", self.apps.len());
+        self.replace(scan_applications());
     }
 }
 
@@ -206,8 +234,66 @@ fn scan_application_dirs(dirs: &[PathBuf]) -> Vec<Application> {
         }
     }
 
-    apps.sort_by_key(|a| a.name.to_lowercase());
+    apps.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.desktop_file.cmp(&b.desktop_file))
+    });
     apps
+}
+
+fn watch_application_dirs(dirs: Vec<PathBuf>) -> mpsc::Receiver<Vec<Application>> {
+    let (tx, rx) = mpsc::channel(1);
+    thread::spawn(move || {
+        if let Err(err) = watch_catalog(&dirs, &tx) {
+            warn!("Application directory watcher stopped: {err:#}");
+        }
+    });
+    rx
+}
+
+fn watch_catalog(dirs: &[PathBuf], tx: &mpsc::Sender<Vec<Application>>) -> anyhow::Result<()> {
+    while !tx.is_closed() {
+        // Reinstall watches after every event burst. In particular, a Flatpak
+        // export directory may be created by the very first app installation;
+        // watch its nearest existing ancestor until the directory exists.
+        let mut inotify = Inotify::init()?;
+        let mut watched = HashSet::new();
+        let mut watch_count = 0;
+        for dir in dirs {
+            let Some(path) = dir.ancestors().find(|path| path.is_dir()) else {
+                continue;
+            };
+            if watched.insert(path) {
+                match inotify.watches().add(
+                    path,
+                    WatchMask::CREATE
+                        | WatchMask::DELETE
+                        | WatchMask::MOVED_FROM
+                        | WatchMask::MOVED_TO
+                        | WatchMask::CLOSE_WRITE
+                        | WatchMask::ATTRIB
+                        | WatchMask::MOVE_SELF
+                        | WatchMask::DELETE_SELF,
+                ) {
+                    Ok(_) => watch_count += 1,
+                    Err(err) => debug!("Can't watch {}: {err}", path.display()),
+                }
+            }
+        }
+        anyhow::ensure!(watch_count > 0, "No application directories to watch");
+
+        // Watch first, then scan: an installation during the scan will
+        // generate an event and be picked up on the next pass.
+        if tx.blocking_send(scan_application_dirs(dirs)).is_err() {
+            break;
+        }
+        let mut buffer = [0u8; 4096];
+        inotify.read_events_blocking(&mut buffer)?;
+        thread::sleep(Duration::from_millis(200));
+    }
+    Ok(())
 }
 
 /// Get XDG application directories in priority order.
@@ -427,6 +513,60 @@ mod tests {
         assert!(apps[0].terminal);
     }
 
+    #[tokio::test]
+    async fn watches_first_export_directory_and_application_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let exports = tmp.path().join("flatpak/exports/share/applications");
+        let mut catalog = watch_application_dirs(vec![exports.clone()]);
+        // The thread watches before publishing the scan.
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), catalog.recv())
+                .await
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+
+        fs::create_dir_all(&exports).unwrap();
+        let file = exports.join("steam.desktop");
+        fs::write(&file, "[Desktop Entry]\nName=Steam\nExec=steam\n").unwrap();
+        let apps = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let apps = catalog.recv().await.unwrap();
+                if !apps.is_empty() {
+                    break apps;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(apps[0].name, "Steam");
+
+        fs::write(&file, "[Desktop Entry]\nName=Steam updated\nExec=steam\n").unwrap();
+        let updated = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let apps = catalog.recv().await.unwrap();
+                if apps.first().is_some_and(|app| app.name == "Steam updated") {
+                    break apps;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(updated.len(), 1);
+
+        fs::remove_file(file).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if catalog.recv().await.unwrap().is_empty() {
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+
     #[test]
     fn search_indices_agrees_with_search() {
         let mut firefox = app("Firefox", "firefox %u", None);
@@ -437,6 +577,7 @@ mod tests {
                 app("Kitty", "kitty", None),
                 app("GIMP", "gimp", None),
             ],
+            revision: Mutable::new(0),
         };
 
         for query in ["", "fire", "FIRE", "web browser", "nope"] {
