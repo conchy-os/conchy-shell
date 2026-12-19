@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Install Void Linux toolchain and build dependencies
         shell: sh
-        run: xbps-install -Suy xbps && xbps-install -uy && xbps-install -y rust cargo git bash zstd pkg-config gcc clang cmake nasm perl pipewire-devel pulseaudio-devel eudev-libudev-devel wayland-devel libxkbcommon-devel libxcb-devel xcb-util-devel xcb-util-wm-devel xcb-util-keysyms-devel xcb-util-renderutil-devel xcb-util-image-devel libX11-devel libXext-devel libXcursor-devel libXi-devel libXrandr-devel fontconfig-devel freetype-devel vulkan-loader-devel && git config --global --add safe.directory '*'
+        run: xbps-install -Suy xbps && xbps-install -uy && xbps-install -y dbus rust cargo git bash zstd pkg-config gcc clang cmake nasm perl pipewire-devel pulseaudio-devel eudev-libudev-devel wayland-devel libxkbcommon-devel libxcb-devel xcb-util-devel xcb-util-wm-devel xcb-util-keysyms-devel xcb-util-renderutil-devel xcb-util-image-devel libX11-devel libXext-devel libXcursor-devel libXi-devel libXrandr-devel fontconfig-devel freetype-devel vulkan-loader-devel && git config --global --add safe.directory '*'
 
       - name: Checkout conchy-shell
         uses: actions/checkout@v4
