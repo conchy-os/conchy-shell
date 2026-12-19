@@ -100,6 +100,7 @@ impl Config {
             }
         };
 
+        theme::desktop::sync(&theme);
         Theme::set(theme, cx);
         cx.set_global(config);
         State::init(cx);
@@ -135,6 +136,7 @@ impl Config {
     fn reload_theme(cx: &mut App) {
         match theme::persistence::load_theme() {
             Ok(theme) => {
+                theme::desktop::sync(&theme);
                 Theme::set(theme, cx);
                 AppState::notification(cx).clear_local(LocalSlot::ThemeError);
             }

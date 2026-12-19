@@ -231,7 +231,11 @@ impl NotificationSubscriber {
             app_name: "Conchy Shell".to_string(),
             summary,
             body,
-            urgency: 2,
+            urgency: if matches!(slot, LocalSlot::SessionRestorePrompt) {
+                1
+            } else {
+                2
+            },
             timeout_ms: 0,
             actions,
             timestamp_ms: Utc::now().timestamp_millis(),
@@ -247,6 +251,11 @@ impl NotificationSubscriber {
             data.popup_ids.insert(0, id);
         }
         data.recompute_unread();
+    }
+
+    /// Remove only the banner. Keep the question and its actions in history.
+    pub fn hide_restore_prompt(&self) {
+        deactivate_notification(&self.data, LocalSlot::SessionRestorePrompt.id());
     }
 
     pub fn subscribe_local_actions(&self) -> tokio::sync::broadcast::Receiver<(LocalSlot, String)> {
@@ -1187,5 +1196,22 @@ mod tests {
             (LocalSlot::SnapshotBoot, "rollback".into())
         );
         assert!(notifications.get().notifications.is_empty());
+    }
+
+    #[test]
+    fn hiding_restore_keeps_actions_and_other_popups() {
+        let n = NotificationSubscriber::new();
+        n.post_local(LocalSlot::ThemeError, "theme".into(), String::new());
+        n.post_local_actions(
+            LocalSlot::SessionRestorePrompt,
+            "restore".into(),
+            String::new(),
+            vec![("restore-session".into(), "Restore".into())],
+        );
+        n.hide_restore_prompt();
+        assert_eq!(n.latest_popup().unwrap().summary, "theme");
+        let data = n.data.lock_ref();
+        assert_eq!(data.notifications[0].actions[0].0, "restore-session");
+        assert_eq!(data.notifications[0].urgency, 1);
     }
 }

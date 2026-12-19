@@ -178,7 +178,12 @@ fn start_daemon(token: RunToken) {
         }
 
         debug!("Starting awww daemon");
-        match Command::new("awww-daemon").spawn() {
+        let mut daemon = Command::new("awww-daemon");
+        let initial = load_current();
+        if initial.is_some() {
+            daemon.arg("--no-cache");
+        }
+        match daemon.spawn() {
             Ok(_) => {
                 debug!("awww daemon started");
                 // Wait for the socket and the first output before restoring a static image.
@@ -192,12 +197,13 @@ fn start_daemon(token: RunToken) {
                         && !out.stdout.is_empty()
                     {
                         if parse_query(&String::from_utf8_lossy(&out.stdout)).is_none()
-                            && let Some(path) = load_current()
+                            && let Some(path) = initial.as_ref()
                         {
-                            if let Err(err) = set_wallpaper_awww(&path) {
+                            show_login_backdrop();
+                            if let Err(err) = set_wallpaper_awww(path) {
                                 warn!("Could not restore wallpaper: {err}");
                             } else {
-                                save_current(&path);
+                                save_current(path);
                             }
                         }
                         break;
@@ -211,6 +217,27 @@ fn start_daemon(token: RunToken) {
             }
         }
     });
+}
+
+/// Bridge the separate greetd and user compositors with the same blurred
+/// public wallpaper. No private wallpaper is exposed to the greeter.
+fn show_login_backdrop() {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return;
+    };
+    let path = PathBuf::from(dir).join("conchy-login-blur.png");
+    let Ok(img) = image::open("/usr/share/backgrounds/conchy/Vigil.png") else {
+        return;
+    };
+    let blur = img.thumbnail(480, 300).blur(5.).brighten(-24);
+    if blur.save(&path).is_ok() {
+        let _ = Command::new("awww")
+            .arg("img")
+            .arg(&path)
+            .args(["--transition-type", "none"])
+            .status();
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// Set wallpaper using awww, waiting for it so the child is reaped and a
@@ -261,7 +288,7 @@ fn parse_query(text: &str) -> Option<PathBuf> {
     text.lines().find_map(|line| {
         let (_, path) = line.split_once("image: ")?;
         let path = PathBuf::from(path.trim());
-        path.is_file().then_some(path)
+        (path.is_file() && path.file_name()? != "conchy-login-blur.png").then_some(path)
     })
 }
 

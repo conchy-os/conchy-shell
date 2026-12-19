@@ -18,5 +18,7 @@ pub fn load_theme() -> anyhow::Result<Theme> {
 }
 
 pub fn save_theme(theme: &Theme) -> anyhow::Result<()> {
-    write_kdl(&theme_path()?, &StoredTheme::from_theme(theme))
+    write_kdl(&theme_path()?, &StoredTheme::from_theme(theme))?;
+    super::desktop::sync(theme);
+    Ok(())
 }

@@ -204,15 +204,26 @@ fn check_session_restore_prompt(cx: &mut App) {
         if let Some((workspaces, windows)) = prompt {
             notif.post_local_actions(
                 services::LocalSlot::SessionRestorePrompt,
-                "Restore previous session layout?".into(),
-                format!(
-                    "Saved layout contains {windows} window(s) across {workspaces} workspace(s)."
-                ),
+                "Restore previous layout?".into(),
+                format!("Windows: {windows}  ·  Workspaces: {workspaces}"),
                 vec![
                     ("restore-session".into(), "Restore".into()),
                     ("dismiss-session".into(), "Dismiss".into()),
                 ],
             );
+            cx.background_executor()
+                .timer(Duration::from_secs(10))
+                .await;
+            // Keep actions under the pointer usable, but bound a missed leave event.
+            for _ in 0..40 {
+                if notif.popups_held_since_ms().is_none() {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
+            }
+            notif.hide_restore_prompt();
         }
     })
     .detach();
