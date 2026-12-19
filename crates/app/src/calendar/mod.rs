@@ -16,7 +16,7 @@ use crate::windows::{
     PanelConfig, PanelSize, ShellPanel, ShellWindows, panel_placement_from_event,
 };
 
-pub const CALENDAR_PANEL_WIDTH: f32 = 580.0;
+pub const CALENDAR_PANEL_WIDTH: f32 = 414.0;
 pub const CALENDAR_PANEL_MAX_HEIGHT: f32 = 450.0;
 
 pub fn russian_weekday_full(weekday: Weekday) -> &'static str {
@@ -394,7 +394,7 @@ impl Render for CalendarPanel {
 
         let month_card = div()
             .id("calendar-month-card")
-            .w(px(320.))
+            .w_full()
             .panel_card(cx)
             .p(Spacing::Medium.pixels())
             .flex()
@@ -405,50 +405,18 @@ impl Render for CalendarPanel {
                     div()
                         .text_size(TextSize::Small.rems())
                         .text_color(colors.text_muted)
-                        .child(format_subtitle(self.today)),
+                        .child(if self.today == self.selected_date {
+                            format_subtitle(self.today)
+                        } else {
+                            format_selected_header(self.selected_date)
+                        }),
                 ),
             )
             .child(nav_bar)
             .child(weekdays_header)
             .child(div().flex().flex_col().gap(px(3.)).children(day_rows));
 
-        let agenda_card = div()
-            .id("calendar-agenda-card")
-            .flex_1()
-            .panel_card(cx)
-            .p(Spacing::Medium.pixels())
-            .flex()
-            .flex_col()
-            .gap(Spacing::Medium.pixels())
-            .child(
-                div()
-                    .text_size(TextSize::Default.rems())
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(colors.text)
-                    .child(format_selected_header(self.selected_date)),
-            )
-            .child(div().h(px(1.)).bg(colors.border_variant))
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .justify_start()
-                    .pt(Spacing::Small.pixels())
-                    .child(
-                        div()
-                            .text_size(TextSize::Small.rems())
-                            .text_color(colors.text_muted)
-                            .child("Нет событий."),
-                    ),
-            );
-
-        let body = div()
-            .flex()
-            .gap(Spacing::Medium.pixels())
-            .child(month_card)
-            .child(agenda_card);
+        let body = month_card;
 
         if embedded {
             // The launcher already is the surface: the cards sit straight in it.

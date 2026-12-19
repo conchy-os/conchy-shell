@@ -108,9 +108,10 @@ fn add_heading(form: &mut Form, heading: Label, depth: usize, cx: &App) {
 
 /// A group heading inside a form, in the list section header's dress.
 pub fn form_heading(title: &str) -> Label {
-    Label::new(SharedString::from(title.to_uppercase()))
-        .size(TextSize::XSmall)
-        .color(Color::Disabled)
+    Label::new(SharedString::from(title.to_owned()))
+        .size(TextSize::Medium)
+        .weight(FontWeight::SEMIBOLD)
+        .color(Color::Accent)
 }
 
 /// `content` behind one rail per level.
@@ -149,14 +150,16 @@ pub(super) fn control_frame(
         .w_full()
         .gap(px(2.))
         .px(Spacing::Small.pixels())
-        .py(px(3.))
+        .py(px(11.))
+        .border_b_1()
+        .border_color(colors.border_variant)
         .rounded(Radius::Small.pixels())
         .when(focused, |el| el.bg(colors.element_selected))
         .child(content)
         .when(focused && !description.is_empty(), |el| {
             el.child(
                 Label::new(description)
-                    .size(TextSize::XSmall)
+                    .size(TextSize::Small)
                     .color(Color::Muted),
             )
         });

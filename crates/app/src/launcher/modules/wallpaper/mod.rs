@@ -124,7 +124,14 @@ impl WallpaperModule {
         let scan_dir = directory.clone();
         cx.spawn(async move |this, cx| {
             let entries = cx
-                .background_spawn(async move { scan_wallpapers(&scan_dir) })
+                .background_spawn(async move {
+                    let mut entries = scan_wallpapers(&scan_dir);
+                    let bundled = Path::new("/usr/share/backgrounds/conchy");
+                    if bundled.is_dir() && scan_dir != bundled {
+                        entries.extend(scan_wallpapers(bundled));
+                    }
+                    entries
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.entries = entries;
@@ -277,7 +284,8 @@ pub(crate) fn sync_theme_with_wallpaper(cx: &mut App) {
         cx.update(|cx| {
             let name = wallpaper_name(&path);
             let theme = cx.theme();
-            let follows_wallpaper = theme.name == Theme::default().name
+            let follows_wallpaper = theme.name == "Eclipse"
+                || theme.name == Theme::default().name
                 || wallpaper_of_theme_name(&theme.name).is_some();
             let up_to_date = wallpaper_of_theme_name(&theme.name) == Some(name.as_ref());
             if follows_wallpaper && !up_to_date {
@@ -365,7 +373,7 @@ impl LauncherPage for WallpaperModule {
         } else {
             EmptyView::new(format!("No images in {dir}")).icon(IconName::Image)
         };
-        Grid::new(self.columns)
+        Grid::new(self.columns.min(self.entries.len().max(1)))
             .aspect_ratio(THUMB_ASPECT_RATIO)
             .loading(self.scanning)
             .empty(empty)

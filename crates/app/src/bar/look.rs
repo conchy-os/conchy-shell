@@ -7,20 +7,22 @@ use super::config::{BarConfig, BarStyle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
+    Eclipse,
     /// Square corners everywhere; an attached bar whose chips and
     /// workspace cells sit flush and full height.
     Blocky,
     /// A transparent bar where every entry is a pill, chips bare inside.
     Rounded,
-    /// The stock look: a floating bar with outlined, filled chips.
+    /// A floating bar with outlined, filled chips.
     Floating,
 }
 
 impl Look {
-    pub const ALL: [Look; 3] = [Look::Blocky, Look::Rounded, Look::Floating];
+    pub const ALL: [Look; 4] = [Look::Eclipse, Look::Blocky, Look::Rounded, Look::Floating];
 
     pub fn label(self) -> &'static str {
         match self {
+            Look::Eclipse => "Eclipse",
             Look::Blocky => "Blocky",
             Look::Rounded => "Rounded",
             Look::Floating => "Floating",
@@ -29,15 +31,17 @@ impl Look {
 
     pub fn description(self) -> &'static str {
         match self {
+            Look::Eclipse => "Quiet edge bar with unframed widgets and subtle corners",
             Look::Blocky => "Square corners, attached bar, flush full-height segments",
             Look::Rounded => "Transparent bar, each entry a pill, square-free",
-            Look::Floating => "Floating bar with outlined chips, the stock look",
+            Look::Floating => "Floating bar with outlined chips",
         }
     }
 
     /// The theme's `radius_scale` that goes with the look.
     pub fn radius_scale(self) -> f32 {
         match self {
+            Look::Eclipse => 0.55,
             Look::Blocky => 0.0,
             Look::Rounded | Look::Floating => 1.0,
         }
@@ -47,6 +51,7 @@ impl Look {
     /// size, position, modules - stays as it is.
     pub fn apply(self, bar: &mut BarConfig) {
         let (style, show_border, chrome, stretch, padding) = match self {
+            Look::Eclipse => (BarStyle::Attached, false, false, false, None),
             Look::Blocky => (BarStyle::Attached, false, false, true, Some(0.0)),
             Look::Rounded => (BarStyle::Bubbles, true, false, false, None),
             Look::Floating => (BarStyle::Floating, true, true, false, None),
@@ -109,8 +114,7 @@ mod tests {
         assert_eq!(rounded.padding, None);
     }
 
-    /// Out of the box the shell is in the floating look, so the chooser
-    /// marks it and the stock config needs no `bar` keys for it.
+    /// Preserve the fallback when the packaged defaults are absent.
     #[test]
     fn the_default_config_is_the_floating_look() {
         let bar = BarConfig::default();

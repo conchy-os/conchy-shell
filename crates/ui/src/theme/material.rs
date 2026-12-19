@@ -94,6 +94,15 @@ pub struct MaterialPalette {
 impl MaterialPalette {
     /// Construct a [`MaterialPalette`] from an M3 [`Scheme`].
     pub fn from_m3_scheme(scheme: &Scheme, appearance: Appearance) -> Self {
+        // Preserve the wallpaper hue in controls while keeping dark planes neutral.
+        let plane = |rgb, level| {
+            let mut color = rgb_to_hsla(rgb);
+            if appearance.is_dark() {
+                color.l = level;
+                color.s *= 0.18;
+            }
+            color
+        };
         Self {
             appearance,
             primary: rgb_to_hsla(scheme.primary),
@@ -117,19 +126,19 @@ impl MaterialPalette {
             error_container: rgb_to_hsla(scheme.error_container),
             on_error_container: rgb_to_hsla(scheme.on_error_container),
 
-            background: rgb_to_hsla(scheme.background),
+            background: plane(scheme.background, 0.),
             on_background: rgb_to_hsla(scheme.on_background),
-            surface: rgb_to_hsla(scheme.surface),
+            surface: plane(scheme.surface, 0.),
             on_surface: rgb_to_hsla(scheme.on_surface),
             surface_variant: rgb_to_hsla(scheme.surface_variant),
             on_surface_variant: rgb_to_hsla(scheme.on_surface_variant),
             surface_dim: rgb_to_hsla(scheme.surface_dim),
             surface_bright: rgb_to_hsla(scheme.surface_bright),
-            surface_container_lowest: rgb_to_hsla(scheme.surface_container_lowest),
-            surface_container_low: rgb_to_hsla(scheme.surface_container_low),
-            surface_container: rgb_to_hsla(scheme.surface_container),
-            surface_container_high: rgb_to_hsla(scheme.surface_container_high),
-            surface_container_highest: rgb_to_hsla(scheme.surface_container_highest),
+            surface_container_lowest: plane(scheme.surface_container_lowest, 0.),
+            surface_container_low: plane(scheme.surface_container_low, 0.038),
+            surface_container: plane(scheme.surface_container, 0.065),
+            surface_container_high: plane(scheme.surface_container_high, 0.095),
+            surface_container_highest: plane(scheme.surface_container_highest, 0.14),
 
             outline: rgb_to_hsla(scheme.outline),
             outline_variant: rgb_to_hsla(scheme.outline_variant),
@@ -348,6 +357,18 @@ mod tests {
         let tonal = WallpaperMaterialPalettes::from_source_rgb(seed);
         let vibrant = WallpaperMaterialPalettes::from_source_rgb_with(seed, Variant::Vibrant);
         assert_ne!(tonal.dark.secondary, vibrant.dark.secondary);
+    }
+
+    #[test]
+    fn dark_surfaces_stay_black_across_wallpapers() {
+        let blue = WallpaperMaterialPalettes::from_source_rgb(Rgb::new(30, 80, 200));
+        let rust = WallpaperMaterialPalettes::from_source_rgb(Rgb::new(180, 55, 20));
+        assert_ne!(blue.dark.primary, rust.dark.primary);
+        for scheme in [blue, rust] {
+            assert_eq!(scheme.dark.background.l, 0.0);
+            assert!(scheme.light.background.l > 0.5);
+            assert!(scheme.dark.surface_container.l < scheme.dark.surface_container_high.l);
+        }
     }
 
     #[test]

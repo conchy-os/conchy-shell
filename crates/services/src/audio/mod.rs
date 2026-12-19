@@ -41,6 +41,7 @@ pub struct AudioData {
     pub source_volume: u8,
     /// Whether the source is muted.
     pub source_muted: bool,
+    pub source_available: bool,
 }
 
 /// Commands for controlling audio.
@@ -271,12 +272,14 @@ fn run(
             pending.set(pending.get() + 1);
             let local = local.clone();
             let pending = pending.clone();
+            local.borrow_mut().data.source_available = false;
             introspector.get_source_info_by_name(DEFAULT_SOURCE, move |result| match result {
                 ListResult::Item(source) => {
                     // Skip monitor sources (they mirror sinks)
                     if source.monitor_of_sink.is_none() {
                         let mut local = local.borrow_mut();
                         local.data.source_volume = volume_to_percent(source.volume.avg());
+                        local.data.source_available = true;
                         local.data.source_muted = source.mute;
                         local.source = Some(source.volume);
                     }

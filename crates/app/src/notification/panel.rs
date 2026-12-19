@@ -2,7 +2,7 @@ use crate::windows::ShellPanel;
 use gpui::prelude::*;
 use gpui::{Context, MouseButton, Render, ScrollHandle, Window, div};
 use services::{NotificationCommand, NotificationData, NotificationSubscriber};
-use ui::{ActiveTheme, Color, Icon, IconSize, Radius, Spacing, TextSize};
+use ui::{ActiveTheme, Color, Icon, IconSize, Spacing, TextSize};
 
 use crate::config::ActiveConfig;
 use crate::state::watch;
@@ -50,9 +50,7 @@ impl Render for NotificationCenter {
                         .id(("notification-card", item.id))
                         .w_full()
                         .p(Spacing::Medium.pixels())
-                        .rounded(Radius::Large.pixels())
-                        .bg(theme.colors.background)
-                        .border_1()
+                        .border_t_1()
                         .border_color(if is_critical(&item) {
                             theme.colors.status.error
                         } else {

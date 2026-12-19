@@ -52,7 +52,7 @@ pub fn apply_look(look: Look, path: &ConfigPath<BarConfig>, cx: &mut App) {
     apply_theme(theme, cx);
 }
 
-/// The three looks stacked, each a card you click to apply it; the current
+/// The looks stacked, each a card you click to apply it; the current
 /// one is outlined in accent. This is the Look row's whole control.
 pub fn look_preview(path: &ConfigPath<BarConfig>, cx: &App) -> AnyElement {
     let colors = cx.theme().colors();
@@ -129,11 +129,11 @@ fn preview(look: Look, cx: &App) -> AnyElement {
     let rhythm = BarRhythm::derive(bar);
     let (chip_bg, chip_border): (Hsla, Option<Hsla>) = match look {
         Look::Floating => (colors.surface_background, Some(colors.border)),
-        Look::Blocky | Look::Rounded => (gpui::transparent_black(), None),
+        Look::Eclipse | Look::Blocky | Look::Rounded => (gpui::transparent_black(), None),
     };
     let chip_geometry = |grouped: bool| match look {
         Look::Blocky => ChipGeometry::stretched(&rhythm, grouped, radius(Radius::Large)),
-        Look::Rounded | Look::Floating => {
+        Look::Eclipse | Look::Rounded | Look::Floating => {
             ChipGeometry::derive(&rhythm, grouped, radius(Radius::Large))
         }
     };
@@ -166,7 +166,7 @@ fn preview(look: Look, cx: &App) -> AnyElement {
             })
             .px(rhythm.unit)
             .rounded(match look {
-                Look::Blocky => radius(Radius::Large),
+                Look::Eclipse | Look::Blocky => radius(Radius::Large),
                 Look::Rounded => radius(Radius::Full).min(side / 2.),
                 Look::Floating => px(Radius::Large.scaled(scale)) - rhythm.unit,
             })
@@ -209,7 +209,7 @@ fn preview(look: Look, cx: &App) -> AnyElement {
             px(4.),
         ),
         Look::Blocky => (colors.background, None, px(0.), px(0.), rhythm.breath),
-        Look::Floating => (colors.background, None, px(0.), px(0.), px(0.)),
+        Look::Eclipse | Look::Floating => (colors.background, None, px(0.), px(0.), px(0.)),
     };
     let segment = |children: Vec<AnyElement>| {
         BarSegment::new(false)
@@ -229,7 +229,7 @@ fn preview(look: Look, cx: &App) -> AnyElement {
         Look::Floating => BarShape::Floating {
             radius: radius(Radius::XLarge),
         },
-        Look::Blocky | Look::Rounded => BarShape::Attached,
+        Look::Eclipse | Look::Blocky | Look::Rounded => BarShape::Attached,
     };
 
     div()
@@ -246,7 +246,7 @@ fn preview(look: Look, cx: &App) -> AnyElement {
                     .padding(match look {
                         Look::Rounded => gap,
                         Look::Blocky => px(0.),
-                        Look::Floating => rhythm.unit,
+                        Look::Eclipse | Look::Floating => rhythm.unit,
                     })
                     .inset(inset)
                     .segment_gap(gap)

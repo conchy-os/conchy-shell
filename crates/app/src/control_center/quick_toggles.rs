@@ -108,7 +108,7 @@ pub fn render_quick_toggles(
     let services_vpnx = AppState::vpnx(cx).clone();
     let on_expand_vpnx = on_toggle_section.clone();
 
-    let mic_status = if mic_muted { "Muted" } else { "On" };
+    let mic_status = if mic_muted { "Muted" } else { "Default" };
     let cam_status = if cam_active { "In use" } else { "Idle" };
 
     let night = AppState::night_light(cx).get();
@@ -136,22 +136,27 @@ pub fn render_quick_toggles(
     let on_expand_vpn = on_toggle_section.clone();
 
     let mut cards: Vec<AnyElement> = vec![
-        render_simple_module(
-            "mic-toggle",
-            if mic_muted {
-                IconName::MicOff
-            } else {
-                IconName::Mic
-            },
-            "Mic",
-            mic_status,
-            !mic_muted,
-            cx,
-            move |_cx| {
-                services_mic.dispatch(AudioCommand::ToggleSourceMute);
-            },
-        )
-        .into_any_element(),
+        if !audio.source_available {
+            render_status_module("mic-absent", IconName::MicOff, "Mic", "No input", false, cx)
+                .into_any_element()
+        } else {
+            render_simple_module(
+                "mic-toggle",
+                if mic_muted {
+                    IconName::MicOff
+                } else {
+                    IconName::Mic
+                },
+                "Mic",
+                mic_status,
+                !mic_muted,
+                cx,
+                move |_cx| {
+                    services_mic.dispatch(AudioCommand::ToggleSourceMute);
+                },
+            )
+            .into_any_element()
+        },
         render_status_module(
             "cam-status",
             IconName::Camera,
@@ -285,7 +290,12 @@ pub fn render_quick_toggles(
                 .items_center()
                 .gap(Spacing::Medium.pixels())
                 .w_full()
-                .children(chunk),
+                .children(
+                    chunk
+                        .into_iter()
+                        .map(|card| div().flex().flex_1().min_w_0().child(card)),
+                )
+                .children((take..3).map(|_| div().flex_1())),
         );
     }
 
@@ -325,6 +335,8 @@ fn render_expandable_module(
         .items_center()
         .gap(Spacing::XSmall.pixels())
         .flex_1()
+        .min_w_0()
+        .w(px(0.))
         .rounded(surface_radius())
         .border_1()
         .border_color(border)
@@ -412,6 +424,8 @@ fn render_simple_module(
         .items_center()
         .gap(Spacing::Medium.pixels())
         .flex_1()
+        .min_w_0()
+        .w(px(0.))
         .px(Spacing::Medium.pixels())
         .py(Spacing::XSmall.pixels())
         .rounded(surface_radius())
@@ -507,6 +521,8 @@ fn render_status_module(
         .items_center()
         .gap(Spacing::Medium.pixels())
         .flex_1()
+        .min_w_0()
+        .w(px(0.))
         .px(Spacing::Medium.pixels())
         .py(Spacing::XSmall.pixels())
         .rounded(surface_radius())

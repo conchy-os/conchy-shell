@@ -116,6 +116,7 @@ async fn main() {
         polkit_agent::init(cx);
         session_settings::init(cx);
 
+        state::AppState::wallpaper(cx);
         launcher::modules::wallpaper::sync_theme_with_wallpaper(cx);
 
         // Now that the notification service is up, say what didn't parse.

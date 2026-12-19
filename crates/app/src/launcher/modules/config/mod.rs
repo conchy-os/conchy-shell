@@ -60,9 +60,9 @@ pub fn descriptor(config: &ConfigEditorConfig) -> ModuleDescriptor {
         ModuleMeta {
             id: "config",
             prefix: config.prefix.clone().into(),
-            name: "Config",
+            name: "Settings",
             icon: IconName::Sliders,
-            description: "Edit shell configuration (shell.kdl)",
+            description: "Personalize the desktop and manage devices",
             default: false,
             in_help: true,
         },

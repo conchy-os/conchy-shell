@@ -39,6 +39,16 @@ pub fn route(input: &str, metas: &[ModuleMeta]) -> Route {
         };
     }
 
+    if (input == ";vpn" || input.starts_with(";vpn "))
+        && let Some(module) = metas
+            .iter()
+            .position(|m| m.id == "vpnx" && m.prefix.as_ref() == ";vpnx")
+    {
+        return Route {
+            module,
+            query: input[4..].trim_start().to_owned(),
+        };
+    }
     let first = input.chars().next();
     let looks_like_prefix = metas.iter().any(|meta| meta.prefix.chars().next() == first);
     if looks_like_prefix && let Some(help) = help_index(metas) {
@@ -114,6 +124,22 @@ mod tests {
                 query: "fire".into()
             }
         );
+    }
+
+    #[test]
+    fn short_vpn_command_respects_explicit_bindings() {
+        let mut modules = metas();
+        modules.push(meta("vpnx", ";vpnx", false));
+        assert_eq!(
+            route(";vpn Berlin", &modules),
+            Route {
+                module: 4,
+                query: "Berlin".into()
+            }
+        );
+        assert_eq!(route(";vpnx", &modules).module, 4);
+        modules.push(meta("custom", ";vpn", false));
+        assert_eq!(route(";vpn", &modules).module, 5);
     }
 
     #[test]

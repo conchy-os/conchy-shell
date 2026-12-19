@@ -60,6 +60,7 @@ impl DiskInfo {
 /// System information data.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SysInfoData {
+    pub history: std::collections::VecDeque<(u32, u32)>,
     /// CPU usage percentage (0-100).
     pub cpu_usage: u32,
     /// Memory usage percentage (0-100).
@@ -183,7 +184,7 @@ fn poll(data: &Mutable<SysInfoData>, token: &RunToken) -> anyhow::Result<()> {
     token.active();
 
     loop {
-        let new_data = fetch_system_info(
+        let mut new_data = fetch_system_info(
             &mut system,
             &mut components,
             &mut disks,
@@ -193,6 +194,13 @@ fn poll(data: &Mutable<SysInfoData>, token: &RunToken) -> anyhow::Result<()> {
             &mut last_transmitted,
         );
 
+        new_data.history = data.lock_ref().history.clone();
+        if new_data.history.len() >= 60 {
+            new_data.history.pop_front();
+        }
+        new_data
+            .history
+            .push_back((new_data.cpu_usage, new_data.memory_usage));
         // Only update if changed. Through the token: a stop can land during
         // the sleep, and this thread must not publish after it.
         if *data.lock_ref() != new_data {
@@ -312,6 +320,7 @@ fn fetch_system_info(
 
     SysInfoData {
         cpu_usage,
+        history: Default::default(),
         memory_usage,
         memory_total_gb,
         memory_used_gb,
@@ -323,5 +332,37 @@ fn fetch_system_info(
             download_speed,
             upload_speed,
         },
+    }
+}
+
+/// Sample resident memory only while the launcher requests process details.
+#[derive(Default)]
+pub struct ProcessSampler(System);
+impl ProcessSampler {
+    pub fn sample(&mut self) -> Vec<(u32, String, u64, u32)> {
+        let system = &mut self.0;
+        system.refresh_processes_specifics(
+            sysinfo::ProcessesToUpdate::All,
+            true,
+            sysinfo::ProcessRefreshKind::nothing()
+                .without_tasks()
+                .with_memory()
+                .with_cpu(),
+        );
+        let mut rows: Vec<_> = system
+            .processes()
+            .iter()
+            .filter(|(_, p)| p.memory() > 0)
+            .map(|(pid, p)| {
+                (
+                    pid.as_u32(),
+                    p.name().to_string_lossy().into_owned(),
+                    p.memory() / 1048576,
+                    p.cpu_usage().round() as u32,
+                )
+            })
+            .collect();
+        rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.2));
+        rows
     }
 }

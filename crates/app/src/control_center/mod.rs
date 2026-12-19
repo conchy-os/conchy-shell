@@ -37,7 +37,9 @@ use gpui::{
 };
 use services::{ChargeLimit, UPowerCommand};
 use ui::patterns::PanelSurface;
-use ui::{ActiveTheme, Color, Icon, IconName, IconSize, Radius, Spacing, TextSize};
+use ui::{
+    ActiveTheme, Color, Icon, IconName, IconSize, Label, LabelCommon, Radius, Spacing, TextSize,
+};
 
 use crate::state::{AppState, watch, watch_task};
 use crate::windows::ShellWindows;
@@ -218,7 +220,12 @@ impl Render for ControlCenter {
             .unwrap_or_else(|| "No battery".to_string());
         let charge_limit = upower.charge_limit;
         let upower_service = AppState::upower(cx).clone();
-        let profile_service = upower_service.clone();
+        let power_prefix = crate::config::Config::global(cx)
+            .launcher
+            .modules
+            .power
+            .prefix
+            .clone();
         let battery_color = if let Some(b) = battery {
             if b.is_critical() {
                 theme.colors.status.error
@@ -333,12 +340,21 @@ impl Render for ControlCenter {
                             })
                             .child(
                                 div()
-                                    .id("power-profile-cycle")
+                                    .id("power-profile")
                                     .flex_none()
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .w(px(32.))
+                                    .px(px(8.))
+                                    .gap(px(5.))
+                                    .child(
+                                        Label::new(if upower.power_profiles_available {
+                                            upower.power_profile.label()
+                                        } else {
+                                            "Profiles"
+                                        })
+                                        .size(TextSize::XSmall),
+                                    )
                                     .h(px(32.))
                                     .bg(interactive_default)
                                     .border_1()
@@ -346,8 +362,9 @@ impl Render for ControlCenter {
                                     .rounded(Radius::Medium.pixels())
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(interactive_hover))
-                                    .on_mouse_down(MouseButton::Left, move |_, _, _| {
-                                        profile_service.dispatch(UPowerCommand::CyclePowerProfile);
+                                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                                        ShellWindows::close_panel(cx);
+                                        crate::launcher::toggle(Some(power_prefix.clone()), cx);
                                     })
                                     .child(
                                         Icon::new(icons::power_profile_icon(upower.power_profile))

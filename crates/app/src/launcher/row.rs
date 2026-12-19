@@ -115,14 +115,19 @@ pub(super) fn list_row(
                     HighlightedLabel::new(item.title.clone(), highlights.to_vec())
                         .size(TextSize::Default),
                 )
-                .when_some(item.subtitle.clone(), |el, subtitle| {
-                    el.child(
-                        Label::new(subtitle)
-                            .size(TextSize::Small)
-                            .color(Color::Muted)
-                            .truncate(),
-                    )
-                }),
+                .when_some(
+                    item.subtitle
+                        .clone()
+                        .filter(|_| !compact && !item.id.starts_with("vpnx-ctrl-")),
+                    |el, subtitle| {
+                        el.child(
+                            Label::new(subtitle)
+                                .size(TextSize::Small)
+                                .color(Color::Muted)
+                                .truncate(),
+                        )
+                    },
+                ),
         )
         .when(!compact && !item.accessories.is_empty(), |row| {
             row.end_slot(
@@ -248,23 +253,23 @@ pub(super) fn empty_view(empty: Option<&EmptyView>) -> AnyElement {
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(Spacing::Small.pixels())
+        .gap(Spacing::Large.pixels())
         .px(Spacing::XLarge.pixels())
         .when_some(empty, |el, empty| {
-            el.children(empty.icon.map(|icon| {
-                Icon::new(icon)
-                    .size(IconSize::XLarge)
-                    .color(Color::Disabled)
-            }))
+            el.children(
+                empty
+                    .icon
+                    .map(|icon| Icon::new(icon).size(IconSize::XLarge).color(Color::Muted)),
+            )
             .child(
                 Label::new(empty.title.clone())
-                    .size(TextSize::Small)
-                    .color(Color::Muted),
+                    .size(TextSize::Large)
+                    .color(Color::Default),
             )
             .children(empty.description.clone().map(|description| {
                 Label::new(description)
-                    .size(TextSize::XSmall)
-                    .color(Color::Disabled)
+                    .size(TextSize::Default)
+                    .color(Color::Muted)
             }))
         })
         .into_any_element()

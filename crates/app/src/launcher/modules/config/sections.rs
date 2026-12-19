@@ -45,6 +45,7 @@ use crate::launcher::modules::{
     mic::config::MicConfig,
     mpris::config::MprisConfig,
     packages::config::PackagesModuleConfig,
+    power::PowerConfig,
     services::config::ServicesConfig,
     shell::config::ShellConfig,
     snapshots::config::SnapshotsConfig,
@@ -60,7 +61,7 @@ use crate::windows::PanelsConfig;
 
 impl Editable for Config {
     fn title() -> &'static str {
-        "Config"
+        "Settings"
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -82,7 +83,7 @@ impl Editable for Config {
                         |c: &mut Self| &mut c.launcher,
                     )
                     .icon(IconName::MagnifyingGlass)
-                    .describe("Geometry and prefixes"),
+                    .describe("Window size and search shortcuts"),
                     Field::nested(
                         "dock",
                         "Dock",
@@ -180,7 +181,7 @@ fn bar_look_field() -> Field<BarConfig> {
         },
     )
     .icon(IconName::Sparkles)
-    .describe("Blocky, rounded or floating: presets for bar style, borders and corner radius")
+    .describe("Choose a bar style and corner radius")
     .preview(|path: &ConfigPath<BarConfig>, cx: &App| look_preview(path, cx))
 }
 
@@ -709,6 +710,7 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.services,
             |m: &mut M| &mut m.services,
         ),
+        "power" => Field::nested("power", "Power", |m: &M| &m.power, |m: &mut M| &mut m.power),
         "sysinfo" => Field::nested(
             "sysinfo",
             "System info",
@@ -821,6 +823,7 @@ macro_rules! prefix_only {
 
 prefix_only! {
     ServicesConfig => "Services",
+    PowerConfig => "Power",
     SysInfoConfig => "System info",
     MprisConfig => "Media",
     EqualizerConfig => "Equalizer",

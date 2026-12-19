@@ -270,7 +270,7 @@ impl VpnxModule {
             VpnxState::Down => (
                 "Connect VPN",
                 format!(
-                    "Start conchy-vpnx ({} · {})",
+                    "{} · {}",
                     self.data.mode.label(),
                     routing_mode_label(self.data.routing_mode_or_default())
                 ),
@@ -279,19 +279,21 @@ impl VpnxModule {
             ),
         };
 
-        if matches_query(
-            query,
-            &[
-                vpn_title,
-                &vpn_sub,
-                "connect",
-                "disconnect",
-                "toggle",
-                "vpn",
-                "up",
-                "down",
-            ],
-        ) {
+        if (is_on || !self.data.profiles.is_empty() || !self.data.groups.is_empty())
+            && matches_query(
+                query,
+                &[
+                    vpn_title,
+                    &vpn_sub,
+                    "connect",
+                    "disconnect",
+                    "toggle",
+                    "vpn",
+                    "up",
+                    "down",
+                ],
+            )
+        {
             let service = self.service.clone();
             let toggle_action = Action::new(
                 if is_on {
@@ -312,7 +314,7 @@ impl VpnxModule {
 
             let detail = Detail::new()
                 .markdown(format!(
-                    "## VPN Connection\n\nCurrent state: {vpn_badge}\n\nPress Enter to {} conchy-vpnx.",
+                    "## VPN connection\n\nPress Enter to {} the connection. Change your subscription in Profiles.",
                     if is_on { "stop" } else { "start" }
                 ))
                 .metadata(Metadata::label("State", vpn_badge).color(vpn_color))
@@ -487,7 +489,7 @@ impl VpnxModule {
         if matches_query(
             query,
             &[
-                "Zapret2 DPI Bypass",
+                "Zapret",
                 "dpi",
                 "zapret",
                 "nfqws2",
@@ -544,7 +546,7 @@ impl VpnxModule {
                 ));
 
             items.push(
-                Item::new("vpnx-ctrl-dpi", "Zapret2 DPI Bypass")
+                Item::new("vpnx-ctrl-dpi", "Zapret")
                     .subtitle(subtitle)
                     .icon(IconName::Zap)
                     .accessory(Accessory::tag(dpi_badge).color(dpi_color))
@@ -690,6 +692,47 @@ impl VpnxModule {
             .collect()
     }
 
+    fn add_profile_action(&self) -> Action {
+        let svc = self.service.clone();
+        Action::new("Add Profile…", move |_, cx| {
+            let svc_step2 = svc.clone();
+            PromptPage::ask(
+                cx,
+                "Add Profile — Step 1/2: Name",
+                "Enter a display name for the new profile…",
+                "Next: Subscription URL",
+                String::new(),
+                |input| {
+                    if input.trim().is_empty() {
+                        Err("Profile name cannot be empty".to_string())
+                    } else {
+                        Ok(())
+                    }
+                },
+                move |name, cx| {
+                    let svc_submit = svc_step2.clone();
+                    SecretPromptPage::ask_url(
+                        cx,
+                        format!("Add Profile “{name}” — Step 2/2: URL"),
+                        "Paste subscription URL (http:// or https://)…",
+                        "Add Profile",
+                        move |url, _| {
+                            svc_submit.dispatch(VpnxCommand::AddProfile {
+                                name: name.clone(),
+                                url,
+                                hwid_mode: "auto".to_string(),
+                                in_pool: true,
+                                ignore_provider_rules: false,
+                            });
+                            Outcome::PopMany(2)
+                        },
+                    )
+                },
+            )
+        })
+        .icon(IconName::Plus)
+    }
+
     fn render_overview(&self, query: &str, cx: &Context<Self>) -> Content {
         let q = query.trim();
         let quick_items = self.build_quick_control_items(q, cx);
@@ -702,9 +745,9 @@ impl VpnxModule {
 
         let mut list = List::new()
             .filtering(false)
-            .show_detail(q.is_empty())
+            .show_detail(false)
             .loading(!self.pending.is_empty() || !self.data.testing_groups.is_empty())
-            .placeholder("Search nodes, proxy groups, or controls (e.g. finland, tun, dpi)…")
+            .placeholder("Find a server or control…")
             .actions(self.attach_global_actions(ActionPanel::new(), cx))
             .empty(
                 EmptyView::new("No matching VPN controls or nodes")
@@ -713,8 +756,22 @@ impl VpnxModule {
             );
 
         if q.is_empty() {
+            if self.data.profiles.is_empty()
+                && group_items.is_empty()
+                && matches!(self.data.state, VpnxState::Down)
+            {
+                list = list.section(Section::new("Get started").items(vec![
+                        Item::new("vpnx-setup", "Add a VPN profile")
+                            .icon(IconName::Plus)
+                            .subtitle("Import subscription")
+                            .actions(self.attach_global_actions(
+                                ActionPanel::new().action(self.add_profile_action()),
+                                cx,
+                            )),
+                    ]));
+            }
             if !quick_items.is_empty() {
-                list = list.section(Section::new("Quick Controls").items(quick_items));
+                list = list.section(Section::new("Controls").items(quick_items));
             }
             if !group_items.is_empty() {
                 list = list.section(
@@ -739,7 +796,7 @@ impl VpnxModule {
                 );
             }
             if !quick_items.is_empty() {
-                list = list.section(Section::new("Quick Controls").items(quick_items));
+                list = list.section(Section::new("Controls").items(quick_items));
             }
         }
 
@@ -990,45 +1047,7 @@ impl VpnxModule {
         // Section 3: Actions
         let mut action_items = Vec::new();
         if matches_query(query, &["Add Profile", "new", "subscribe", "url"]) {
-            let svc = self.service.clone();
-            let add_action = Action::new("Add Profile…", move |_, cx| {
-                let svc_step2 = svc.clone();
-                PromptPage::ask(
-                    cx,
-                    "Add Profile — Step 1/2: Name",
-                    "Enter a display name for the new profile…",
-                    "Next: Subscription URL",
-                    String::new(),
-                    |input| {
-                        if input.trim().is_empty() {
-                            Err("Profile name cannot be empty".to_string())
-                        } else {
-                            Ok(())
-                        }
-                    },
-                    move |name, cx| {
-                        let svc_submit = svc_step2.clone();
-                        SecretPromptPage::ask_url(
-                            cx,
-                            format!("Add Profile “{name}” — Step 2/2: URL"),
-                            "Paste subscription URL (http:// or https://)…",
-                            "Add Profile",
-                            move |url, _| {
-                                svc_submit.dispatch(VpnxCommand::AddProfile {
-                                    name: name.clone(),
-                                    url,
-                                    hwid_mode: "auto".to_string(),
-                                    in_pool: true,
-                                    ignore_provider_rules: false,
-                                });
-                                Outcome::PopMany(2)
-                            },
-                        )
-                    },
-                )
-            })
-            .icon(IconName::Plus);
-
+            let add_action = self.add_profile_action();
             action_items.push(
                 Item::new("vpnx-act-add-profile", "Add Profile…")
                     .subtitle("Create a new subscription profile (name + masked subscription URL)")
@@ -1437,7 +1456,7 @@ impl VpnxModule {
         if matches_query(
             query,
             &[
-                "Zapret2 DPI Bypass",
+                "Zapret",
                 "nfqws2",
                 "toggle",
                 "enable",
@@ -1623,12 +1642,10 @@ impl LauncherPage for VpnxModule {
         if !self.data.available {
             return List::new()
                 .filtering(false)
-                .placeholder("conchy-vpnx daemon is not running")
+                .placeholder("VPN service unavailable")
                 .empty(
-                    EmptyView::new("conchy-vpnx daemon is not running")
-                        .description(
-                            "Start the session daemon with conchy-vpnx daemon to manage VPN proxies, profiles, rules, and DPI bypass.",
-                        )
+                    EmptyView::new("VPN service unavailable")
+                        .description("Run  conchy-vpnx daemon  in a terminal, then reopen VPN.")
                         .icon(IconName::Shield),
                 )
                 .into();
@@ -1688,11 +1705,15 @@ impl LauncherPage for VpnxModule {
                             this.set_view(tab, cx);
                         }),
                     )
-                    .child(Label::new(label).size(TextSize::XSmall).color(if active {
-                        Color::Accent
-                    } else {
-                        Color::Default
-                    })),
+                    .child(
+                        Label::new(format!("Ctrl+{}   {label}", idx + 1))
+                            .size(TextSize::Small)
+                            .color(if active {
+                                Color::Accent
+                            } else {
+                                Color::Default
+                            }),
+                    ),
             );
         }
 
@@ -1717,7 +1738,7 @@ impl LauncherPage for VpnxModule {
                     .color(Color::Muted),
             )
             .child(
-                Label::new("Refresh")
+                Label::new("Ctrl+R   Refresh")
                     .size(TextSize::XSmall)
                     .color(Color::Muted),
             );
@@ -1725,70 +1746,48 @@ impl LauncherPage for VpnxModule {
         // Status strip
         let state_label = vpn_state_label(self.data.state);
         let state_color = vpn_state_color(self.data.state);
-        let server_text = self
-            .data
-            .current_server()
-            .map(|s| format!("Server: {s}"))
-            .unwrap_or_else(|| "Server: —".to_string());
-        let transport_text = format!(
-            "Transport: {}",
-            self.data.effective_mode.unwrap_or(self.data.mode).label()
-        );
-        let routing_text = format!(
-            "Mode: {}",
-            routing_mode_label(self.data.routing_mode_or_default())
-        );
-        let target_text = format!("Target: {}", active_target_label(&self.data));
-        let (dpi_label, dpi_color) = dpi_status_badge(&self.data);
-
-        let status_strip = div()
-            .flex()
-            .items_center()
-            .flex_wrap()
-            .gap(Spacing::Medium.pixels())
-            .child(
+        let mut status_strip = div().flex().gap(px(12.)).py(px(10.));
+        for (name, value, color) in [
+            ("VPN   Ctrl+T", state_label, state_color),
+            (
+                "SERVER",
+                self.data.current_server().unwrap_or("—"),
+                Color::Default,
+            ),
+            (
+                "ROUTING",
+                routing_mode_label(self.data.routing_mode_or_default()),
+                Color::Default,
+            ),
+            (
+                "ZAPRET   Ctrl+G",
+                dpi_status_badge(&self.data).0,
+                dpi_status_badge(&self.data).1,
+            ),
+        ] {
+            status_strip = status_strip.child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(5.))
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .border_l_1()
+                    .border_color(colors.border)
+                    .pl(px(12.))
                     .child(
                         div()
-                            .w(px(7.))
-                            .h(px(7.))
-                            .rounded(px(99.))
-                            .bg(state_color.hsla(colors)),
+                            .text_size(px(11.))
+                            .text_color(colors.text_muted)
+                            .child(name),
                     )
                     .child(
-                        Label::new(format!("VPN: {state_label}"))
-                            .size(TextSize::XSmall)
-                            .color(state_color),
+                        div()
+                            .text_size(px(19.))
+                            .text_color(color.hsla(colors))
+                            .truncate()
+                            .child(value.to_owned()),
                     ),
-            )
-            .child(
-                Label::new(server_text)
-                    .size(TextSize::XSmall)
-                    .color(Color::Default),
-            )
-            .child(
-                Label::new(transport_text)
-                    .size(TextSize::XSmall)
-                    .color(Color::Muted),
-            )
-            .child(
-                Label::new(routing_text)
-                    .size(TextSize::XSmall)
-                    .color(Color::Muted),
-            )
-            .child(
-                Label::new(target_text)
-                    .size(TextSize::XSmall)
-                    .color(Color::Muted),
-            )
-            .child(
-                Label::new(format!("DPI: {dpi_label}"))
-                    .size(TextSize::XSmall)
-                    .color(dpi_color),
             );
+        }
 
         // Compact error / warning banner
         let alert_banner: Option<(String, Color)> =

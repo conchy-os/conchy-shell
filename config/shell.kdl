@@ -4,7 +4,7 @@
 bar {
     size 32.0
     position "top"
-    style "floating"
+    style "attached"
     floating {
         gap 8.0
     }
@@ -12,16 +12,16 @@ bar {
         thickness 6.0
     }
     segments {}
-    show_border true
-    widget_background true
-    widget_border true
+    show_border false
+    widget_background false
+    widget_border false
     widget_stretch false
-    start "LauncherBtn" "Workspaces" "SysInfo"
+    start "LauncherBtn" "Workspaces"
     (list)center "ActiveWindow"
-    end "Clock" "Mpris" "Notifications" "Systray" "KeyboardLayout" "Settings"
+    end "SysInfo" "Clock" "Notifications" "Systray" "KeyboardLayout" "Settings"
     modules {
         clock {
-            format_horizontal "%d/%m/%Y %H:%M:%S"
+            format_horizontal "%H:%M"
             format_vertical "%H\n%M\n%S"
         }
         battery {
@@ -56,8 +56,8 @@ bar {
     }
 }
 launcher {
-    width 600.0
-    height 450.0
+    width 736.0
+    height 488.0
     centered true
     margin_top 100.0
     margin_right 0.0
@@ -138,6 +138,9 @@ launcher {
         services {
             prefix ";s"
         }
+        power {
+            prefix ";power"
+        }
         sysinfo {
             prefix ";sys"
         }
@@ -180,8 +183,8 @@ osd {
     position "right"
 }
 notification {
-    center_width 420.0
-    center_height 540.0
+    center_width 460.0
+    center_height 620.0
     popup_position "top-right"
     popup_width 360.0
     popup_height 320.0
@@ -205,7 +208,7 @@ control_center {
 dock {
     enabled true
     position "bottom"
-    style "floating"
+    style "attached"
     stretch false
     align "center"
     launcher false

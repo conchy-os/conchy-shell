@@ -7,7 +7,7 @@
 use gpui::{App, Context, FontWeight, div, prelude::*, px};
 use ui::{
     ActiveTheme, Button, ButtonCommon, ButtonStyle, Clickable, Color, IconName, Label, LabelCommon,
-    Radius, Spacing, TextSize, h_flex, v_flex,
+    Spacing, TextSize, h_flex, v_flex,
 };
 
 use super::form::{add_field, add_groups, reset_action};
@@ -47,11 +47,11 @@ pub fn watch_revision<V: 'static>(cx: &mut Context<V>) {
 }
 
 impl LauncherPage for ConfigPage {
-    /// Two groups: how things look (the appearance settings, themes and the
-    /// shell's own sections) and the system (hardware, session, shortcuts).
+    /// Separate personalization, desktop components and system preferences.
     fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
         let mut appearance = self.system.appearance_items(cx);
         appearance.push(themes_item(cx));
+        let mut desktop = Vec::new();
         let mut system = self.system.system_items(cx);
         system.push(shortcuts_item(cx));
 
@@ -62,7 +62,7 @@ impl LauncherPage for ConfigPage {
                 .filter(|field| !field.editor.is_empty())
                 .map(|field| section_item(&self.path, field, cx));
             if group.title == "Desktop Shell" {
-                appearance.extend(items);
+                desktop.extend(items);
             } else {
                 system.extend(items);
             }
@@ -75,7 +75,8 @@ impl LauncherPage for ConfigPage {
             .title(Config::title())
             .menu(false)
             .placeholder("Search settings…")
-            .section(Section::new("Appearance").items(appearance))
+            .section(Section::new("Personalization").items(appearance))
+            .section(Section::new("Desktop").items(desktop))
             .section(Section::new("System").items(system))
             .into()
     }
@@ -133,7 +134,7 @@ fn section_item(path: &ConfigPath<Config>, field: &Field<Config>, cx: &App) -> I
     item.actions(panel).detail(section_form(path, field))
 }
 
-/// The detail pane: a small header (label, key, description), then the
+/// The detail pane: a small header (label and description), then the
 /// section's fields.
 fn section_form(path: &ConfigPath<Config>, field: &Field<Config>) -> Detail {
     let path = path.clone();
@@ -164,26 +165,9 @@ fn form_header(path: &ConfigPath<Config>, field: &Field<Config>, cx: &App) -> gp
                 .items_center()
                 .justify_between()
                 .child(
-                    h_flex()
-                        .gap(Spacing::Small.pixels())
-                        .items_center()
-                        .child(
-                            Label::new(field.label)
-                                .size(TextSize::Medium)
-                                .weight(FontWeight::BOLD),
-                        )
-                        .child(
-                            div()
-                                .px(Spacing::Small.pixels())
-                                .py(px(2.))
-                                .rounded(Radius::Small.pixels())
-                                .bg(colors.element_background)
-                                .child(
-                                    Label::new(path.key_string(field.key))
-                                        .size(TextSize::XSmall)
-                                        .color(Color::Muted),
-                                ),
-                        ),
+                    Label::new(field.label)
+                        .size(TextSize::XLarge)
+                        .weight(FontWeight::SEMIBOLD),
                 )
                 .when(modified, |el| {
                     let (path, field) = (path.clone(), field.clone());

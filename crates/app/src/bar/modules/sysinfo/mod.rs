@@ -4,7 +4,7 @@
 
 use gpui::{AnyElement, Context, Hsla, Window, prelude::*};
 use services::SysInfoData;
-use ui::{ButtonCommon, ButtonLike, ButtonStyle, Clickable, IconName};
+use ui::{ActiveTheme, ButtonCommon, ButtonLike, ButtonStyle, Clickable, IconName};
 
 mod config;
 pub use config::SysInfoConfig;
@@ -125,6 +125,26 @@ impl SysInfo {
 
     fn render(&self, ctx: &BarCtx, cx: &mut Context<Self>) -> AnyElement {
         let stats = self.stats(ctx, &cx.config().bar.modules.sysinfo);
+        let history = gpui::div()
+            .flex()
+            .w(gpui::px(47.))
+            .justify_end()
+            .gap(gpui::px(1.))
+            .items_end()
+            .children(
+                self.data
+                    .history
+                    .iter()
+                    .rev()
+                    .take(16)
+                    .rev()
+                    .map(|(cpu, _)| {
+                        gpui::div()
+                            .w(gpui::px(2.))
+                            .h(gpui::px(1. + *cpu as f32 * 0.15))
+                            .bg(cx.theme().colors().accent)
+                    }),
+            );
 
         ButtonLike::new("sysinfo-widget")
             .style(ButtonStyle::Transparent)
@@ -134,6 +154,9 @@ impl SysInfo {
             }))
             .child(
                 style::stack(ctx)
+                    .when(cx.config().bar.modules.sysinfo.show_cpu, |s| {
+                        s.child(history)
+                    })
                     .justify_center()
                     .gap(ctx.metrics.gap)
                     .children(

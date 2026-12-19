@@ -194,14 +194,10 @@ impl UPowerData {
 
         // Get power profile if available
         let (power_profile, power_profiles_available) = match PowerProfilesProxy::new(conn).await {
-            Ok(pp) => {
-                let profile = pp
-                    .active_profile()
-                    .await
-                    .map(|s| PowerProfile::from(s.as_str()))
-                    .unwrap_or_default();
-                (profile, true)
-            }
+            Ok(pp) => match pp.active_profile().await {
+                Ok(name) => (PowerProfile::from(name.as_str()), true),
+                Err(_) => (PowerProfile::default(), false),
+            },
             Err(_) => (PowerProfile::default(), false),
         };
 

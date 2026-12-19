@@ -181,6 +181,28 @@ fn start_daemon(token: RunToken) {
         match Command::new("awww-daemon").spawn() {
             Ok(_) => {
                 debug!("awww daemon started");
+                // Wait for the socket and the first output before restoring a static image.
+                for _ in 0..40 {
+                    thread::sleep(std::time::Duration::from_millis(100));
+                    if !token.alive() {
+                        return;
+                    }
+                    if let Ok(out) = Command::new("awww").arg("query").output()
+                        && out.status.success()
+                        && !out.stdout.is_empty()
+                    {
+                        if parse_query(&String::from_utf8_lossy(&out.stdout)).is_none()
+                            && let Some(path) = load_current()
+                        {
+                            if let Err(err) = set_wallpaper_awww(&path) {
+                                warn!("Could not restore wallpaper: {err}");
+                            } else {
+                                save_current(&path);
+                            }
+                        }
+                        break;
+                    }
+                }
                 token.active();
             }
             Err(e) => {
@@ -270,7 +292,8 @@ fn save_current(path: &Path) {
 }
 
 fn load_current() -> Option<PathBuf> {
-    let text = std::fs::read_to_string(state_file()?).ok()?;
+    let text = std::fs::read_to_string(state_file()?)
+        .unwrap_or_else(|_| "/usr/share/backgrounds/conchy/Vigil.png".into());
     let path = PathBuf::from(text.trim());
     path.is_file().then_some(path)
 }

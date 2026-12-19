@@ -44,27 +44,55 @@ pub fn descriptor(config: &SysInfoConfig) -> ModuleDescriptor {
 
 pub struct SysInfoModule {
     data: SysInfoData,
+    processes: Vec<(u32, String, u64, u32)>,
+    query: String,
+    sampler: Option<services::sysinfo::ProcessSampler>,
 }
 
 impl SysInfoModule {
+    fn refresh(mut sampler: services::sysinfo::ProcessSampler, cx: &mut Context<Self>) {
+        let job = cx.background_spawn(async move { (sampler.sample(), sampler) });
+        cx.spawn(async move |this, cx| {
+            let (rows, sampler) = job.await;
+            let _ = this.update(cx, |this, cx| {
+                this.processes = rows;
+                this.sampler = Some(sampler);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
     fn new(cx: &mut Context<Self>) -> Self {
         let subscriber = AppState::sysinfo(cx).clone();
         let data = subscriber.get();
+        Self::refresh(Default::default(), cx);
         watch(cx, subscriber.subscribe(), |this, data, cx| {
             this.data = data;
+            if let Some(sampler) = this.sampler.take() {
+                Self::refresh(sampler, cx);
+            }
             cx.notify();
         });
-        Self { data }
+        Self {
+            data,
+            processes: vec![],
+            query: String::new(),
+            sampler: None,
+        }
     }
 }
 
 impl LauncherPage for SysInfoModule {
-    fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
+    fn content(&mut self, query: &str, cx: &mut Context<Self>) -> Content {
+        self.query = query.to_lowercase();
         let mut actions = ActionPanel::new();
         if let Some(ip) = &self.data.network.ip {
             actions = actions.action(Action::copy(ip.clone()).title("Copy IP"));
         }
-        Custom::new(cx.entity()).actions(actions).into()
+        Custom::new(cx.entity())
+            .placeholder("Filter processes by name or PID")
+            .actions(actions)
+            .into()
     }
 }
 
@@ -74,6 +102,21 @@ impl Render for SysInfoModule {
         let colors = cx.theme().colors();
         let status = &colors.status;
         let accent = colors.accent;
+        let graph = |cpu: bool| {
+            div()
+                .flex()
+                .flex_1()
+                .h(px(64.))
+                .items_end()
+                .gap(px(2.))
+                .children((0..60).map(|i| {
+                    let v = data.history.get(i).map(|p| if cpu { p.0 } else { p.1 });
+                    div()
+                        .flex_1()
+                        .h(px(v.map_or(0., |v| 1. + v as f32 * 0.62)))
+                        .bg(accent)
+                }))
+        };
 
         let memory_detail = format!(
             "{} used of {}",
@@ -117,6 +160,7 @@ impl Render for SysInfoModule {
                         cx,
                     )),
             )
+            .child(h_flex().gap(px(20.)).child(graph(true)).child(graph(false)))
             .child(
                 div()
                     .flex()
@@ -145,6 +189,38 @@ impl Render for SysInfoModule {
                         ip,
                         cx,
                     )),
+            )
+            .child(
+                v_flex()
+                    .gap(px(5.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(colors.text_muted)
+                            .child("PID                 PROCESS     ·     RSS ↓     ·     Filter by name or PID"),
+                    )
+                    .children(
+                        self.processes
+                            .iter()
+                            .filter(|(pid, n, _, _)| {
+                                n.to_lowercase().contains(&self.query)
+                                    || pid.to_string().contains(&self.query)
+                            })
+                            .take(50)
+                            .map(|(pid, n, m, cpu)| {
+                                h_flex()
+                                    .gap(px(14.))
+                                    .child(
+                                        div()
+                                            .w(px(76.))
+                                            .text_color(colors.text_muted)
+                                            .child(pid.to_string()),
+                                    )
+                                    .child(div().flex_1().child(n.clone()))
+                                    .child(div().w(px(110.)).child(format!("CPU  {cpu}%")))
+                                    .child(div().w(px(100.)).child(format!("{m} MiB")))
+                            }),
+                    ),
             )
             .when(!data.disks.is_empty(), |el| {
                 el.child(

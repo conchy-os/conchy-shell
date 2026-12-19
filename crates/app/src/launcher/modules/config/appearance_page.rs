@@ -1,8 +1,8 @@
 //! Appearance: fonts, text size and DPI, cursor theme and size, icon theme.
 
-use gpui::{App, AppContext, Context, Entity, SharedString};
+use gpui::{App, AppContext, Context, Entity, SharedString, div, prelude::*, px};
 use services::appearance::{Change, Font, FontRole};
-use ui::{Color, IconName};
+use ui::{ActiveTheme, Color, IconName};
 
 use super::appearance_model::{AppearanceModel, Loaded, State};
 use super::settings_form::{self as rows, Number};
@@ -22,7 +22,7 @@ impl FontRoleExt for FontRole {
     fn about(self) -> &'static str {
         match self {
             FontRole::Interface => "Menus, buttons and window titles in GTK programs",
-            FontRole::Document => "Text of documents in programs that ask for a document font",
+            FontRole::Document => "Default typeface for documents",
             FontRole::Monospace => "Terminals, code and anything that must line up",
         }
     }
@@ -117,12 +117,35 @@ fn font_form(form: &mut Form, model: &Entity<AppearanceModel>, role: FontRole, c
     let Some(loaded) = m.loaded() else { return };
     let font = font_of(loaded, role).clone();
 
-    rows::heading(form, "Font");
-    rows::info(form, "Family", font.family.clone());
+    let colors = cx.theme().colors();
+    form.row(
+        div()
+            .w_full()
+            .flex()
+            .items_center()
+            .justify_between()
+            .p(px(16.))
+            .rounded(px(6.))
+            .bg(colors.surface_background)
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .font_family(SharedString::from(font.family.clone()))
+                    .text_size(px((font.size as f32 * 1.8).clamp(14., 42.)))
+                    .child("Aa   Бб   0123456789"),
+            )
+            .child(
+                div()
+                    .text_color(colors.text_muted)
+                    .child(font.family.clone()),
+            ),
+    );
     rows::action(
         form,
-        "Choose another family…",
-        "Pick from the fonts installed on this computer",
+        "Change font…",
+        "",
         {
             let model = model.clone();
             move |_, cx| Outcome::Push(FontPicker::open(model.clone(), role, cx))
@@ -134,7 +157,7 @@ fn font_form(form: &mut Form, model: &Entity<AppearanceModel>, role: FontRole, c
         Number {
             id: format!("font-size-{}", role.id()).into(),
             label: "Size",
-            description: "In points",
+            description: "",
             value: font.size,
             min: 6.0,
             max: 36.0,

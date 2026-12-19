@@ -46,8 +46,8 @@ pub fn title(form: &mut Form, title: &str, about: &str) {
             .gap(Spacing::Small.pixels())
             .child(
                 Label::new(SharedString::from(title.to_string()))
-                    .size(TextSize::Medium)
-                    .weight(FontWeight::BOLD),
+                    .size(TextSize::XLarge)
+                    .weight(FontWeight::SEMIBOLD),
             )
             .when(!about.is_empty(), |el| {
                 el.child(

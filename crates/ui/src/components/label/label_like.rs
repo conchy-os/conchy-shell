@@ -178,6 +178,7 @@ impl RenderOnce for LabelLike {
         let underline_color = colors.text_muted.fade(Opacity::Muted);
 
         self.base
+            .font_family("Noto Sans")
             .map(|this| this.text_size(self.custom_size.unwrap_or_else(|| self.size.rems())))
             .when(self.line_height_style == LineHeightStyle::UiLabel, |this| {
                 this.line_height(relative(1.0))

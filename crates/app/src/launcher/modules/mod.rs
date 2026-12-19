@@ -13,6 +13,7 @@ pub mod kernel;
 pub mod mic;
 pub mod mpris;
 pub mod packages;
+pub mod power;
 pub mod services;
 pub mod shell;
 pub mod snapshots;
@@ -35,6 +36,7 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         wallpaper::descriptor(&config.wallpaper),
         theme::descriptor(&config.themes),
         services::descriptor(&config.services),
+        power::descriptor(&config.power),
         sysinfo::descriptor(&config.sysinfo),
         mpris::descriptor(&config.mpris),
         equalizer::descriptor(&config.equalizer),

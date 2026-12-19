@@ -1,22 +1,22 @@
-name "Default Dark"
-font_size 13.0
-radius_scale 1.0
+name "Eclipse"
+font_size 14.0
+radius_scale 0.55
 opacity 1.0
 base16 {
-    base00 "#181818"
-    base01 "#282828"
-    base02 "#383838"
-    base03 "#585858"
-    base04 "#b8b8b8"
-    base05 "#d8d8d8"
-    base06 "#e8e8e8"
-    base07 "#f8f8f8"
-    base08 "#ab4642"
-    base09 "#dc9656"
-    base0a "#f7ca88"
-    base0b "#a1b56c"
-    base0c "#86c1b9"
-    base0d "#7cafc2"
-    base0e "#ba8baf"
-    base0f "#a16946"
+    base00 "#000000"
+    base01 "#101012"
+    base02 "#202024"
+    base03 "#66666c"
+    base04 "#b4b3b0"
+    base05 "#e6e4df"
+    base06 "#f1efeb"
+    base07 "#ffffff"
+    base08 "#e49b96"
+    base09 "#d5bbb0"
+    base0a "#d9cabb"
+    base0b "#c8d4cd"
+    base0c "#d2cbc3"
+    base0d "#e0bda6"
+    base0e "#d5cdc6"
+    base0f "#bcb5ae"
 }

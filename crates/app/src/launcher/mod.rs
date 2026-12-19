@@ -414,7 +414,34 @@ impl Launcher {
             Layout::List { .. } => 1,
         };
 
-        for (section_ix, section) in collection.sections.iter().enumerate() {
+        let mut sections = collection.sections.iter().enumerate().collect::<Vec<_>>();
+        // A direct settings title must beat a fuzzy keyword in an earlier group.
+        if self.stack.is_empty()
+            && self.metas[self.route.module].id == "config"
+            && !query.trim().is_empty()
+        {
+            let needle = query.trim().to_lowercase();
+            sections.sort_by_key(|(_, section)| {
+                section
+                    .items
+                    .iter()
+                    .map(|item| {
+                        let title = item.title.to_lowercase();
+                        if title == needle {
+                            0
+                        } else if title.starts_with(&needle) {
+                            1
+                        } else if title.contains(&needle) {
+                            2
+                        } else {
+                            3
+                        }
+                    })
+                    .min()
+                    .unwrap_or(4)
+            });
+        }
+        for (section_ix, section) in sections {
             let ranked = if collection.filtering {
                 self.ranker.rank(&query, &section.items)
             } else {
@@ -859,7 +886,7 @@ impl Launcher {
         }
     }
 
-    /// Bare prefixes at the root; where you are once a page is pushed.
+    /// Keep navigation hints short enough to leave room for actions.
     fn footer_left(&self) -> String {
         if self.detail_focus.is_some() {
             return "↑ ↓ to move between settings".to_string();
@@ -867,12 +894,16 @@ impl Launcher {
         if !self.stack.is_empty() {
             return "Esc to go back".to_string();
         }
-        self.metas
-            .iter()
-            .map(|meta| meta.prefix.trim())
-            .filter(|prefix| !prefix.is_empty())
-            .collect::<Vec<_>>()
-            .join("  ")
+        let meta = &self.metas[self.route.module];
+        if meta.default {
+            return self
+                .metas
+                .iter()
+                .find(|m| m.id == "help")
+                .map(|m| format!("{}  Commands", m.prefix))
+                .unwrap_or_default();
+        }
+        "↑ ↓  Navigate".into()
     }
 
     fn footer_right(&self) -> Vec<(SharedString, SharedString)> {
@@ -968,7 +999,7 @@ impl Launcher {
             let content = page
                 .and_then(|page| page.render_item(item, selected, window, cx))
                 .unwrap_or_else(|| {
-                    if columns > 1 {
+                    if matches!(collection.layout, Layout::Grid { .. }) {
                         row::grid_cell(item, selected, content_size, self.owner, window, cx)
                     } else {
                         row::list_row(
@@ -1022,7 +1053,7 @@ impl Launcher {
         div()
             .size_full()
             .flex()
-            .when(columns > 1, |el| {
+            .when(matches!(collection.layout, Layout::Grid { .. }), |el| {
                 el.gap(Spacing::Medium.pixels())
                     .px(Spacing::Medium.pixels())
                     .pb(Spacing::Small.pixels())
@@ -1121,7 +1152,11 @@ impl Launcher {
                     .flex()
                     .child(
                         div()
-                            .w(relative(DETAIL_SPLIT))
+                            .w(relative(if self.metas[self.route.module].id == "config" {
+                                0.245
+                            } else {
+                                DETAIL_SPLIT
+                            }))
                             .flex_none()
                             .h_full()
                             .child(list),
@@ -1293,6 +1328,22 @@ impl Launcher {
 
     pub fn target_size(&self, cx: &App) -> Size<Pixels> {
         let config = &Config::global(cx).launcher;
+        if self.metas[self.route.module].id == "wallpaper"
+            && let Some(Body::Collection(c)) = &self.body
+            && let Layout::Grid {
+                columns,
+                aspect_ratio,
+            } = c.layout
+        {
+            let count: usize = c.sections.iter().map(|s| s.items.len()).sum();
+            let cfg = &config.modules.wallpaper;
+            let w = cfg
+                .width
+                .unwrap_or((328. * columns as f32).clamp(470., 1100.));
+            let rows = count.div_ceil(columns).clamp(1, 3);
+            let h = (154. + rows as f32 * (w / columns as f32 / aspect_ratio + 28.)).min(780.);
+            return Size::new(px(w), px(cfg.height.unwrap_or(h)));
+        }
         launcher_target_size(&self.route, &self.metas, config)
     }
 }
@@ -1303,6 +1354,12 @@ pub fn launcher_target_size(
     config: &config::LauncherConfig,
 ) -> Size<Pixels> {
     let module_id = metas.get(route.module).map(|m| m.id).unwrap_or("");
+    if module_id == "calendar" {
+        return Size::new(px(424.), px(428.));
+    }
+    if module_id == "power" {
+        return Size::new(px(510.), px(312.));
+    }
     let (mod_width, mod_height) = match module_id {
         "config" => (config.modules.config.width, config.modules.config.height),
         "apps" => (config.modules.apps.width, config.modules.apps.height),
@@ -1318,8 +1375,14 @@ pub fn launcher_target_size(
         "shell" => (config.modules.shell.width, config.modules.shell.height),
         _ => (None, None),
     };
-    let width = mod_width.unwrap_or(config.width);
-    let height = mod_height.unwrap_or(config.height);
+    let (w, h) = match module_id {
+        "vpnx" | "equalizer" | "mic" | "packages" | "kernel" | "snapshots" | "sysinfo"
+        | "services" | "wallpaper" | "themes" => (984., 620.),
+        "wifi" | "bluetooth" | "clipboard" | "help" | "mpris" | "calendar" => (820., 540.),
+        _ => (0., 0.),
+    };
+    let width = mod_width.unwrap_or(config.width.max(w));
+    let height = mod_height.unwrap_or(config.height.max(h));
     Size::new(px(width), px(height))
 }
 
@@ -1386,6 +1449,7 @@ impl Render for Launcher {
 
         div()
             .id("launcher")
+            .font_family("Noto Sans")
             .track_focus(&self.focus_handle)
             .key_context("Launcher")
             .on_action(cx.listener(|this, _: &Cancel, window, cx| this.cancel(window, cx)))
