@@ -159,6 +159,12 @@ launcher {
         clipboard {
             prefix ";c"
         }
+        wifi {
+            prefix ";wifi"
+        }
+        bluetooth {
+            prefix ";blth"
+        }
         config {
             prefix ";cfg"
             width 1080.0

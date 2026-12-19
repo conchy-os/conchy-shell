@@ -1,15 +1,26 @@
 use serde::{Deserialize, Serialize};
 
 use super::modules::{
-    apps::config::AppsConfig, calculator::config::CalculatorConfig,
-    calendar::config::CalendarConfig, clipboard::config::ClipboardConfig,
-    config::config::ConfigEditorConfig, equalizer::config::EqualizerConfig,
-    help::config::HelpConfig, kernel::config::KernelModuleConfig, mic::config::MicConfig,
-    mpris::config::MprisConfig, packages::config::PackagesModuleConfig,
-    services::config::ServicesConfig, shell::config::ShellConfig,
-    snapshots::config::SnapshotsConfig, sysinfo::config::SysInfoConfig,
-    theme::config::ThemesConfig, vpnx::config::VpnxModuleConfig,
-    wallpaper::config::WallpaperConfig, web::config::WebConfig,
+    apps::config::AppsConfig,
+    calculator::config::CalculatorConfig,
+    calendar::config::CalendarConfig,
+    clipboard::config::ClipboardConfig,
+    config::config::ConfigEditorConfig,
+    connectivity::config::{BluetoothModuleConfig, WifiModuleConfig},
+    equalizer::config::EqualizerConfig,
+    help::config::HelpConfig,
+    kernel::config::KernelModuleConfig,
+    mic::config::MicConfig,
+    mpris::config::MprisConfig,
+    packages::config::PackagesModuleConfig,
+    services::config::ServicesConfig,
+    shell::config::ShellConfig,
+    snapshots::config::SnapshotsConfig,
+    sysinfo::config::SysInfoConfig,
+    theme::config::ThemesConfig,
+    vpnx::config::VpnxModuleConfig,
+    wallpaper::config::WallpaperConfig,
+    web::config::WebConfig,
 };
 
 /// Launcher window configuration.
@@ -73,4 +84,6 @@ pub struct ModulesConfig {
     pub packages: PackagesModuleConfig,
     pub kernel: KernelModuleConfig,
     pub vpnx: VpnxModuleConfig,
+    pub wifi: WifiModuleConfig,
+    pub bluetooth: BluetoothModuleConfig,
 }

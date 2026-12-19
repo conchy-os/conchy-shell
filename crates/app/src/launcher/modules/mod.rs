@@ -6,6 +6,7 @@ pub mod calculator;
 pub mod calendar;
 pub mod clipboard;
 pub mod config;
+pub mod connectivity;
 pub mod equalizer;
 pub mod help;
 pub mod kernel;
@@ -45,6 +46,8 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         packages::descriptor(&config.packages),
         kernel::descriptor(&config.kernel),
         vpnx::descriptor(&config.vpnx),
+        connectivity::wifi_descriptor(&config.wifi),
+        connectivity::bluetooth_descriptor(&config.bluetooth),
         config::descriptor(&config.config),
     ];
     let listed = modules.iter().map(|module| module.meta.clone()).collect();

@@ -42,9 +42,10 @@ use ui::{ActiveTheme, Color, Icon, IconName, IconSize, Radius, Spacing, TextSize
 use crate::state::{AppState, watch, watch_task};
 use crate::windows::ShellWindows;
 
+pub(crate) use bluetooth::render_bluetooth_section;
 pub use quick_toggles::ExpandedSection;
 use vpnx::VpnxSection;
-use wifi::WifiSection;
+pub(crate) use wifi::WifiSection;
 
 pub const CONTROL_CENTER_PANEL_WIDTH: f32 = 340.0;
 /// Cap for an expanded section; the window host also clamps to the output.
@@ -428,7 +429,7 @@ impl Render for ControlCenter {
                             el.when_some(self.vpnx.clone(), |el, vpnx| el.child(vpnx))
                         })
                         .when(expanded == ExpandedSection::Bluetooth, |el| {
-                            el.child(bluetooth::render_bluetooth_section(cx))
+                            el.child(render_bluetooth_section(cx))
                         })
                         .when(expanded == ExpandedSection::Power, |el| {
                             el.child(power::render_power_section(cx))

@@ -76,6 +76,7 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("enter", Confirm, Some("WifiPassword")),
         KeyBinding::new("backspace", Backspace, Some("WifiPassword")),
         KeyBinding::new("ctrl-backspace", DeleteWordBack, Some("WifiPassword")),
+        KeyBinding::new("ctrl-v", Paste, Some("WifiPassword")),
         KeyBinding::new("left", CursorLeft, Some("WifiPassword")),
         KeyBinding::new("right", CursorRight, Some("WifiPassword")),
         KeyBinding::new("ctrl-left", WordLeft, Some("WifiPassword")),

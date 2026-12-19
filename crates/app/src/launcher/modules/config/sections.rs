@@ -38,6 +38,7 @@ use crate::launcher::modules::{
     calculator::config::CalculatorConfig,
     calendar::config::CalendarConfig,
     clipboard::config::ClipboardConfig,
+    connectivity::config::{BluetoothModuleConfig, WifiModuleConfig},
     equalizer::config::EqualizerConfig,
     help::config::HelpConfig,
     kernel::config::KernelModuleConfig,
@@ -766,6 +767,13 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &mut M| &mut m.kernel,
         ),
         "vpnx" => Field::nested("vpnx", "VPN", |m: &M| &m.vpnx, |m: &mut M| &mut m.vpnx),
+        "wifi" => Field::nested("wifi", "Wi-Fi", |m: &M| &m.wifi, |m: &mut M| &mut m.wifi),
+        "bluetooth" => Field::nested(
+            "bluetooth",
+            "Bluetooth",
+            |m: &M| &m.bluetooth,
+            |m: &mut M| &mut m.bluetooth,
+        ),
         _ => return None,
     };
     Some(field)
@@ -825,6 +833,8 @@ prefix_only! {
     PackagesModuleConfig => "Packages",
     KernelModuleConfig => "Kernel",
     VpnxModuleConfig => "VPN",
+    WifiModuleConfig => "Wi-Fi",
+    BluetoothModuleConfig => "Bluetooth",
 }
 
 impl Editable for ConfigEditorConfig {

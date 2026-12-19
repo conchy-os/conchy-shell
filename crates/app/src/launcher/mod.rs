@@ -1352,7 +1352,7 @@ impl Render for Launcher {
             window.resize(desired);
         }
         window.set_rem_size(cx.theme().font_size);
-        if !self.focus_handle.is_focused(window) {
+        if !self.focus_handle.contains_focused(window, cx) {
             self.focus_handle.focus(window, cx);
         }
         self.refresh(cx);

@@ -85,6 +85,27 @@ mod tests {
     }
 
     #[test]
+    fn wireless_panels_route_from_default_and_custom_prefixes() {
+        use crate::launcher::{config::ModulesConfig, modules};
+
+        let mut config = ModulesConfig::default();
+        for (wifi, bluetooth) in [(";wifi", ";blth"), (";net", ";bt")] {
+            let metas: Vec<_> = modules::registry(&config)
+                .into_iter()
+                .map(|module| module.meta)
+                .collect();
+            for (prefix, id) in [(wifi, "wifi"), (bluetooth, "bluetooth")] {
+                let selected = route(prefix, &metas);
+                assert_eq!(metas[selected.module].id, id);
+                assert!(metas[selected.module].in_help);
+                assert!(selected.query.is_empty());
+            }
+            config.wifi.prefix = ";net".into();
+            config.bluetooth.prefix = ";bt".into();
+        }
+    }
+
+    #[test]
     fn plain_text_goes_to_the_default_module() {
         assert_eq!(
             route("fire", &metas()),

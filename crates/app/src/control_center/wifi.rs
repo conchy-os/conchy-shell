@@ -16,8 +16,8 @@ use ui::{
 
 use crate::icons;
 use crate::keybinds::{
-    Backspace, Cancel, Confirm, CursorLeft, CursorRight, DeleteWordBack, SelectAll, SelectLeft,
-    SelectRight, SelectWordLeft, SelectWordRight, WordLeft, WordRight,
+    Backspace, Cancel, Confirm, CursorLeft, CursorRight, DeleteWordBack, Paste, SelectAll,
+    SelectLeft, SelectRight, SelectWordLeft, SelectWordRight, WordLeft, WordRight,
 };
 use crate::state::{AppState, watch};
 
@@ -71,7 +71,7 @@ impl WifiSection {
 
     fn on_network(&mut self, data: &NetworkData) {
         if let Some(prompt) = &self.prompt
-            && connected_ssid(data).as_deref() == Some(prompt.ssid.as_str())
+            && (!data.wifi_enabled || connected_ssid(data).as_deref() == Some(prompt.ssid.as_str()))
         {
             self.close_prompt();
         }
@@ -82,10 +82,11 @@ impl WifiSection {
         self.seen_attempt = data.wifi_attempt.clone();
 
         // The key was missing or rejected: ask, unless already asking.
-        if let Some(WifiAttempt {
-            ssid,
-            status: WifiAttemptStatus::NeedsPassword,
-        }) = &data.wifi_attempt
+        if data.wifi_enabled
+            && let Some(WifiAttempt {
+                ssid,
+                status: WifiAttemptStatus::NeedsPassword,
+            }) = &data.wifi_attempt
             && self.prompt.as_ref().is_none_or(|p| &p.ssid != ssid)
             && data
                 .wireless_access_points
@@ -152,8 +153,9 @@ impl WifiSection {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        cx.stop_propagation();
         let keystroke = &event.keystroke;
-        if keystroke.modifiers.control || keystroke.modifiers.alt {
+        if keystroke.modifiers.control || keystroke.modifiers.alt || keystroke.modifiers.platform {
             return;
         }
         let ch = keystroke
@@ -479,6 +481,12 @@ impl WifiSection {
             )
             .on_action(cx.listener(|this, _: &Cancel, _, cx| this.cancel_prompt(cx)))
             .on_action(cx.listener(|this, _: &Confirm, _, cx| this.submit(cx)))
+            .on_action(cx.listener(|this, _: &Paste, _, cx| {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let sanitized: String = text.chars().filter(|ch| !ch.is_control()).collect();
+                    this.edit(cx, |input| input.insert_str(&sanitized));
+                }
+            }))
             .on_key_down(
                 cx.listener(|this, event: &KeyDownEvent, _, cx| this.on_key_down(event, cx)),
             )
