@@ -304,6 +304,13 @@ pub trait Adapter {
     #[zbus(property)]
     fn set_discoverable(&self, value: bool) -> zbus::Result<()>;
 
+    /// Whether the adapter accepts pairing requests.
+    #[zbus(property)]
+    fn pairable(&self) -> zbus::Result<bool>;
+
+    #[zbus(property)]
+    fn set_pairable(&self, value: bool) -> zbus::Result<()>;
+
     /// Start device discovery.
     fn start_discovery(&self) -> zbus::Result<()>;
 
@@ -348,6 +355,14 @@ pub trait Device {
     /// Whether the device is paired.
     #[zbus(property)]
     fn paired(&self) -> zbus::Result<bool>;
+
+    /// Whether the pairing information was persisted by BlueZ.
+    #[zbus(property)]
+    fn bonded(&self) -> zbus::Result<bool>;
+
+    /// The adapter to which this device belongs.
+    #[zbus(property)]
+    fn adapter(&self) -> zbus::Result<OwnedObjectPath>;
 
     /// Whether the device is trusted.
     #[zbus(property)]

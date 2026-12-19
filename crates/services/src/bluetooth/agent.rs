@@ -4,16 +4,23 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 use zbus::{
     fdo::DBusProxy,
     interface,
     message::Header,
     names::{BusName, OwnedUniqueName, UniqueName},
     proxy,
+    proxy::CacheProperties,
     zvariant::{ObjectPath, OwnedObjectPath},
 };
 
-use super::dbus::DeviceProxy;
+use super::dbus::{AdapterProxy, DeviceProxy};
+use super::types::BluetoothDeviceType;
+
+// Keep a subsequent pairing job from observing the temporary Pairable state
+// while a cancelled service run is still restoring it.
+static PAIRING_LOCK: AsyncMutex<()> = AsyncMutex::const_new(());
 
 const AGENT_PATH: &str = "/org/conchy/BluetoothPairingAgent";
 const PIN_REQUIRED: &str =
@@ -76,6 +83,60 @@ impl PairingAgent {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(reason);
         Err(AgentError::Rejected(reason.into()))
+    }
+}
+
+/// An adapter may reject part of the bonding exchange when Pairable is off.
+/// Enable it just for this pairing and restore it even if the job is cancelled.
+struct PairableGuard {
+    restore: Option<AdapterProxy<'static>>,
+    lock: Option<MutexGuard<'static, ()>>,
+}
+
+impl PairableGuard {
+    async fn enable(adapter: AdapterProxy<'static>, lock: MutexGuard<'static, ()>) -> Result<Self> {
+        let pairable = adapter.pairable().await?;
+        let mut guard = Self {
+            restore: None,
+            lock: Some(lock),
+        };
+        if !pairable {
+            // Arm cleanup before sending the request in case cancellation
+            // occurs after BlueZ applies it but before our reply arrives.
+            guard.restore = Some(adapter.clone());
+            adapter
+                .set_pairable(true)
+                .await
+                .context("temporarily enabling Bluetooth pairing")?;
+        }
+        Ok(guard)
+    }
+
+    async fn restore(&mut self) -> Result<()> {
+        if let Some(adapter) = &self.restore {
+            adapter
+                .set_pairable(false)
+                .await
+                .context("restoring the adapter's previous Pairable setting")?;
+            self.restore = None;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for PairableGuard {
+    fn drop(&mut self) {
+        if let Some(adapter) = self.restore.take() {
+            // The async pairing job can be dropped on a service stop. Keep
+            // the bus connection and lock alive until cleanup finishes.
+            let lock = self.lock.take();
+            tokio::spawn(async move {
+                if let Err(error) = adapter.set_pairable(false).await {
+                    tracing::warn!("Failed to restore Bluetooth Pairable setting: {error}");
+                }
+                drop(lock);
+            });
+        }
     }
 }
 
@@ -157,6 +218,7 @@ impl PairingAgent {
 /// The application never becomes the system's default agent. Dropping this
 /// connection also unregisters the agent if the service job is cancelled.
 pub async fn pair_device(device_path: &OwnedObjectPath) -> Result<()> {
+    let lock = PAIRING_LOCK.lock().await;
     // Pairing can take longer than the usual D-Bus method timeout.
     let conn = zbus::connection::Builder::system()?
         .method_timeout(Duration::from_secs(90))
@@ -177,8 +239,20 @@ pub async fn pair_device(device_path: &OwnedObjectPath) -> Result<()> {
         .build()
         .await?;
     let device = DeviceProxy::builder(&conn)
-        .destination(bluez_owner)?
+        .destination(bluez_owner.clone())?
         .path(device_path)?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await?;
+    let adapter = AdapterProxy::builder(&conn)
+        .destination(bluez_owner)?
+        .path(
+            device
+                .adapter()
+                .await
+                .context("finding the selected device's adapter")?,
+        )?
+        .cache_properties(CacheProperties::No)
         .build()
         .await?;
     conn.object_server().at(AGENT_PATH, agent.clone()).await?;
@@ -188,12 +262,17 @@ pub async fn pair_device(device_path: &OwnedObjectPath) -> Result<()> {
         .await
         .context("registering the Bluetooth pairing agent")?;
 
+    let mut pairable = PairableGuard::enable(adapter, lock).await?;
     let paired = device.pair().await;
+    let restored = pairable.restore().await;
     if let Err(error) = manager.unregister_agent(path).await {
         // The connection's unique name will disappear in any case.
         tracing::debug!("Bluetooth pairing agent cleanup: {error}");
     }
     if let Err(error) = paired {
+        if let Err(restore_error) = restored {
+            tracing::warn!("{restore_error:#}");
+        }
         let rejection = *agent
             .rejection
             .lock()
@@ -203,12 +282,35 @@ pub async fn pair_device(device_path: &OwnedObjectPath) -> Result<()> {
         }
         return Err(error).context("pairing with the Bluetooth device");
     }
+    restored?;
+
+    // Older BlueZ versions do not expose Bonded. On versions that do,
+    // detect an audio device which completed pairing without a durable bond.
+    if device.bonded().await.is_ok_and(|bonded| !bonded) {
+        let icon = device.icon().await.ok();
+        let class = device.class().await.ok();
+        let kind = BluetoothDeviceType::from_icon_and_class(icon.as_deref(), class);
+        if matches!(
+            kind,
+            BluetoothDeviceType::AudioHeadset
+                | BluetoothDeviceType::AudioHeadphones
+                | BluetoothDeviceType::AudioSpeaker
+        ) {
+            anyhow::bail!(
+                "Bluetooth audio device paired without a persistent bond. Put it in pairing mode and try again."
+            );
+        }
+        tracing::debug!("Bluetooth device paired without a persistent bond");
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     fn agent() -> PairingAgent {
         PairingAgent {
@@ -247,5 +349,107 @@ mod tests {
                 .is_err()
         );
         assert_eq!(*agent.rejection.lock().unwrap(), Some(PIN_REQUIRED));
+    }
+
+    struct MockAdapter {
+        pairable: Arc<AtomicBool>,
+        writes: Arc<AtomicUsize>,
+    }
+
+    #[interface(name = "org.bluez.Adapter1")]
+    impl MockAdapter {
+        #[zbus(property)]
+        fn pairable(&self) -> bool {
+            self.pairable.load(Ordering::SeqCst)
+        }
+
+        #[zbus(property)]
+        fn set_pairable(&self, value: bool) {
+            self.pairable.store(value, Ordering::SeqCst);
+            self.writes.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    // Keep this test completely separate from the machine's live BlueZ and
+    // session bus, including when tests are run inside an actual desktop.
+    struct PrivateBus(Child);
+
+    impl Drop for PrivateBus {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[tokio::test]
+    async fn pairable_is_restored_on_completion_and_cancellation() {
+        let process = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut bus = PrivateBus(process);
+        let mut address = String::new();
+        BufReader::new(bus.0.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        let address = address.trim();
+        assert!(!address.is_empty());
+
+        let pairable = Arc::new(AtomicBool::new(false));
+        let writes = Arc::new(AtomicUsize::new(0));
+        let _server = zbus::connection::Builder::address(address)
+            .unwrap()
+            .name("org.bluez")
+            .unwrap()
+            .serve_at(
+                "/org/bluez/hci0",
+                MockAdapter {
+                    pairable: pairable.clone(),
+                    writes: writes.clone(),
+                },
+            )
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+        let conn = zbus::connection::Builder::address(address)
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+        let adapter = AdapterProxy::builder(&conn)
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+            .unwrap();
+
+        let mut guard = PairableGuard::enable(adapter.clone(), PAIRING_LOCK.lock().await)
+            .await
+            .unwrap();
+        assert!(pairable.load(Ordering::SeqCst));
+        guard.restore().await.unwrap();
+        drop(guard);
+        assert!(!pairable.load(Ordering::SeqCst));
+
+        let guard = PairableGuard::enable(adapter.clone(), PAIRING_LOCK.lock().await)
+            .await
+            .unwrap();
+        assert!(pairable.load(Ordering::SeqCst));
+        drop(guard);
+        let lock = tokio::time::timeout(Duration::from_secs(5), PAIRING_LOCK.lock())
+            .await
+            .unwrap();
+        assert!(!pairable.load(Ordering::SeqCst));
+        assert_eq!(writes.load(Ordering::SeqCst), 4);
+
+        pairable.store(true, Ordering::SeqCst);
+        let mut guard = PairableGuard::enable(adapter, lock).await.unwrap();
+        guard.restore().await.unwrap();
+        drop(guard);
+        assert!(pairable.load(Ordering::SeqCst));
+        assert_eq!(writes.load(Ordering::SeqCst), 4);
     }
 }
