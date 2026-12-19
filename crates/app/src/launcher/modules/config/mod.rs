@@ -45,6 +45,7 @@ mod shortcuts_detail;
 mod shortcuts_page;
 pub mod sound_page;
 pub(in crate::launcher) mod system;
+pub mod terminal_page;
 mod themes_detail;
 mod value_page;
 
