@@ -123,6 +123,10 @@ fn open_all(cx: &mut App) -> usize {
     opened
 }
 
+fn should_close_old_windows(enabled: bool, opened: usize) -> bool {
+    !enabled || opened > 0
+}
+
 pub fn reload(cx: &mut App) {
     let old_windows: Vec<_> = cx
         .windows()
@@ -130,7 +134,11 @@ pub fn reload(cx: &mut App) {
         .filter(|handle| handle.downcast::<Dock>().is_some())
         .collect();
 
-    if open_all(cx) == 0 {
+    let enabled = cx.config().dock.enabled;
+    let opened = open_all(cx);
+    // Disabling the dock deliberately opens no replacement windows. Keep the
+    // old surfaces only when an enabled dock fails to open a replacement.
+    if !should_close_old_windows(enabled, opened) {
         tracing::warn!("Dock reload skipped closing old windows because no new dock window opened");
         return;
     }
@@ -180,4 +188,20 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabling_dock_closes_old_windows_without_replacements() {
+        assert!(should_close_old_windows(false, 0));
+    }
+
+    #[test]
+    fn enabled_dock_keeps_old_windows_only_if_reopen_fails() {
+        assert!(!should_close_old_windows(true, 0));
+        assert!(should_close_old_windows(true, 1));
+    }
 }
