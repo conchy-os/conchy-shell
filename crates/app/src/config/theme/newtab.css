@@ -1,0 +1,11 @@
+/* Conchy OS • local start page */
+@-moz-document url("about:newtab"), url("about:home") {
+  body {
+    --newtab-background-color: @bg !important;
+    --newtab-background-color-secondary: @panel !important;
+    --newtab-text-primary-color: @fg !important;
+    --newtab-primary-action-background: @accent !important;
+    background: @bg @art center / cover fixed no-repeat !important;
+    font-family: "Noto Sans", sans-serif !important;
+  }
+}

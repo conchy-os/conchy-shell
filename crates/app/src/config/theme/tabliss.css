@@ -1,0 +1,31 @@
+@-moz-document url-prefix("moz-extension://@uuid/index.html") {
+  .Dashboard, .Dashboard input, .Dashboard button {
+    font-family: "Noto Sans", sans-serif !important;
+    color: @fg !important;
+  }
+  .Widgets {
+    background: linear-gradient(90deg, #0006, #0001 68%), #000 @art center / cover no-repeat !important;
+    text-shadow: none !important;
+  }
+  .Widgets .Time { font-variant-numeric: tabular-nums; }
+  .Widgets .Time h1, .Widgets .Time h2 {
+    font-family: "Noto Sans", sans-serif !important;
+    font-size: clamp(4rem, 8vw, 8rem) !important;
+    letter-spacing: -.055em !important;
+    font-weight: 300 !important;
+  }
+  .Widgets .Time hr { border: 0 !important; background: @accent; width: 40px; height: 2px; margin: 18px auto !important; opacity: 1 !important; }
+  .Widgets .Time h3, .Widgets .Time h4, .Widgets .Greeting {
+    font-size: 1rem !important; font-weight: 400 !important; letter-spacing: .04em;
+  }
+  .Widgets .Links a, .Dashboard .Search input {
+    border: 1px solid @border !important; border-radius: 7px !important;
+    background: @bgba !important; padding: .55em .9em !important;
+  }
+  .Widgets .Links a:hover, .Dashboard .Search input:focus { border-color: @accent !important; color: @accent !important; }
+  .Widgets .Slot.middleCentre { left: 29% !important; max-width: 52vw !important; }
+  @media (max-width: 900px) {
+    .Widgets .Slot.middleCentre { left: 50% !important; max-width: 94vw !important; }
+    .Widgets { background-position: left center !important; }
+  }
+}

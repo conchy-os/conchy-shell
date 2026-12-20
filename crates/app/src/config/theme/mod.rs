@@ -1,3 +1,4 @@
 pub(super) mod desktop;
+mod firefox;
 pub(crate) mod persistence;
 mod zed;
