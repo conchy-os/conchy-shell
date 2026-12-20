@@ -79,7 +79,10 @@ fn merge_kdl_documents(base: &mut KdlDocument, overlay: &KdlDocument) {
 
         if let Some(pos) = pos {
             let b_node = &mut base.nodes_mut()[pos];
-            let merge_children = b_node.children().is_some()
+            // Conchy WM replaces device blocks and XKB as units. An absent
+            // flag in a replacement (e.g. natural-scroll) means disabled.
+            let merge_children = !matches!(name, "touchpad" | "mouse" | "xkb")
+                && b_node.children().is_some()
                 && o_node.children().is_some()
                 && ((b_node.entries().is_empty() && o_node.entries().is_empty())
                     || (name == "output" && o_arg0.is_some()));
@@ -159,4 +162,39 @@ pub fn seed_node_if_missing(
     }
     block.nodes_mut().push(cloned);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_overrides_can_disable_factory_flags_independently() {
+        let mut base = kdl_edit::parse(
+            r#"input {
+            touchpad { tap; natural-scroll; }
+            mouse { natural-scroll; }
+            keyboard { xkb { layout "us"; options "grp:win_space_toggle"; }; }
+        }"#,
+        )
+        .unwrap();
+        let user = kdl_edit::parse(
+            r#"input {
+            touchpad { tap; }
+            keyboard { xkb { layout "de"; }; }
+        }"#,
+        )
+        .unwrap();
+        merge_kdl_documents(&mut base, &user);
+        assert!(kdl_edit::has(&base, &["input", "touchpad", "tap"]));
+        assert!(!kdl_edit::has(
+            &base,
+            &["input", "touchpad", "natural-scroll"]
+        ));
+        assert!(kdl_edit::has(&base, &["input", "mouse", "natural-scroll"]));
+        assert!(!kdl_edit::has(
+            &base,
+            &["input", "keyboard", "xkb", "options"]
+        ));
+    }
 }
