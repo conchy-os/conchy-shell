@@ -30,16 +30,13 @@ mod wifi;
 
 pub use config::{ControlCenterConfig, PowerActionsConfig};
 
-use crate::icons;
 use crate::windows::ShellPanel;
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, MouseButton, Task, Window, div, prelude::*, px,
 };
-use services::{ChargeLimit, UPowerCommand};
+
 use ui::patterns::PanelSurface;
-use ui::{
-    ActiveTheme, Color, Icon, IconName, IconSize, Label, LabelCommon, Radius, Spacing, TextSize,
-};
+use ui::{ActiveTheme, Color, Icon, IconName, IconSize, Radius, Spacing};
 
 use crate::state::{AppState, watch, watch_task};
 use crate::windows::ShellWindows;
@@ -182,63 +179,8 @@ impl Render for ControlCenter {
         let border_subtle = theme.colors.border_variant;
         let interactive_default = theme.colors.element_background;
         let interactive_hover = theme.colors.element_hover;
-        let text_primary = theme.colors.text;
-        let text_muted = theme.colors.text_muted;
-        let accent_primary = theme.colors.accent;
 
-        let battery = upower.battery.as_ref();
-        let battery_icon = icons::battery_data_icon(battery);
-        let battery_line = battery
-            .map(|b| format!("{}%", b.percentage))
-            .unwrap_or_else(|| crate::language::text("AC").to_string());
-        let battery_sub = battery
-            .map(|b| {
-                let status = if let Some(time) = power::format_time_remaining(b) {
-                    if b.is_charging() {
-                        format!("{} to full", time)
-                    } else {
-                        format!("{} remaining", time)
-                    }
-                } else if b.is_charging() {
-                    crate::language::text("Charging").to_string()
-                } else if b.is_full() {
-                    crate::language::text("Fully charged").to_string()
-                } else if upower.on_battery == Some(false) {
-                    // Charging paused, e.g. held at the charge limit.
-                    crate::language::text("Plugged in").to_string()
-                } else {
-                    crate::language::text("On Battery").to_string()
-                };
-                match upower.charge_limit {
-                    Some(ChargeLimit {
-                        enabled: true,
-                        end_threshold: Some(end),
-                    }) => format!("{status} · limit {end}%"),
-                    _ => status,
-                }
-            })
-            .unwrap_or_else(|| crate::language::text("No battery").to_string());
-        let charge_limit = upower.charge_limit;
-        let upower_service = AppState::upower(cx).clone();
-        let power_prefix = crate::config::Config::global(cx)
-            .launcher
-            .modules
-            .power
-            .prefix
-            .clone();
-        let battery_color = if let Some(b) = battery {
-            if b.is_critical() {
-                theme.colors.status.error
-            } else if b.is_charging() {
-                theme.colors.status.success
-            } else if b.percentage <= 20 {
-                theme.colors.status.warning
-            } else {
-                theme.colors.text
-            }
-        } else {
-            theme.colors.text_muted
-        };
+        let accent_primary = theme.colors.accent;
 
         div()
             .id("control-center")
@@ -257,122 +199,7 @@ impl Render for ControlCenter {
                     .flex()
                     .items_center()
                     .gap(Spacing::Medium.pixels())
-                    .child(
-                        div()
-                            .flex_1()
-                            // Shrinkable, so a long status line truncates
-                            // instead of pushing the buttons off the panel.
-                            .min_w(px(0.))
-                            .flex()
-                            .items_center()
-                            .gap(Spacing::Medium.pixels())
-                            .px(Spacing::Medium.pixels())
-                            .py(Spacing::XSmall.pixels())
-                            .panel_card(cx)
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .flex()
-                                    .items_center()
-                                    .gap(Spacing::Medium.pixels())
-                                    .child(
-                                        Icon::new(battery_icon)
-                                            .size(IconSize::Medium)
-                                            .color(Color::Custom(battery_color)),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_col()
-                                            .min_w(px(0.))
-                                            .gap(px(2.))
-                                            .child(
-                                                div()
-                                                    .text_size(TextSize::Small.rems())
-                                                    .text_color(text_primary)
-                                                    .child(battery_line),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_size(TextSize::XSmall.rems())
-                                                    .text_color(text_muted)
-                                                    .truncate()
-                                                    .child(battery_sub),
-                                            ),
-                                    ),
-                            )
-                            .when_some(charge_limit, |el, limit| {
-                                el.child(
-                                    div()
-                                        .id("charge-limit-toggle")
-                                        .flex_none()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .w(px(32.))
-                                        .h(px(32.))
-                                        .bg(interactive_default)
-                                        .border_1()
-                                        .border_color(if limit.enabled {
-                                            accent_primary
-                                        } else {
-                                            border_subtle
-                                        })
-                                        .rounded(Radius::Medium.pixels())
-                                        .cursor_pointer()
-                                        .hover(move |s| s.bg(interactive_hover))
-                                        .on_mouse_down(MouseButton::Left, move |_, _, _| {
-                                            upower_service.dispatch(UPowerCommand::SetChargeLimit(
-                                                !limit.enabled,
-                                            ));
-                                        })
-                                        .child(
-                                            Icon::new(IconName::Heart)
-                                                .size(IconSize::XSmall)
-                                                .color(if limit.enabled {
-                                                    Color::Accent
-                                                } else {
-                                                    Color::Muted
-                                                }),
-                                        ),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .id("power-profile")
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .px(px(8.))
-                                    .gap(px(5.))
-                                    .child(
-                                        Label::new(if upower.power_profiles_available {
-                                            upower.power_profile.label()
-                                        } else {
-                                            crate::language::text("Profiles")
-                                        })
-                                        .size(TextSize::XSmall),
-                                    )
-                                    .h(px(32.))
-                                    .bg(interactive_default)
-                                    .border_1()
-                                    .border_color(border_subtle)
-                                    .rounded(Radius::Medium.pixels())
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(interactive_hover))
-                                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                                        ShellWindows::close_panel(cx);
-                                        crate::launcher::toggle(Some(power_prefix.clone()), cx);
-                                    })
-                                    .child(
-                                        Icon::new(icons::power_profile_icon(upower.power_profile))
-                                            .size(IconSize::XSmall)
-                                            .color(Color::Default),
-                                    ),
-                            ),
-                    )
+                    .child(power::battery_card(&upower, cx))
                     .child(
                         div()
                             .id("power-button")
@@ -391,7 +218,9 @@ impl Render for ControlCenter {
                             })
                             .bg(interactive_default)
                             .cursor_pointer()
-                            .hover(move |s| s.bg(interactive_hover))
+                            .when(expanded != ExpandedSection::Power, |el| {
+                                el.hover(move |s| s.bg(interactive_hover))
+                            })
                             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                 on_toggle_section_power(cx);
                             })

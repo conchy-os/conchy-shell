@@ -417,7 +417,7 @@ fn render_expandable_module(
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(move |s| s.bg(ink.hover))
+                .when(!expanded, |el| el.hover(move |s| s.bg(ink.hover)))
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     on_expand(cx);
                 })

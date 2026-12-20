@@ -139,3 +139,177 @@ pub(crate) fn format_time_remaining(battery: &services::BatteryData) -> Option<S
         format!("{}m", minutes)
     })
 }
+
+/// The wave's length encodes charge. Leave the card's surface neutral,
+/// including at 100%, so the accent never resembles a selection.
+fn liquid(level: u8, accent: Hsla) -> impl IntoElement {
+    use gpui::{PathBuilder, canvas, point, px};
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let fill = f32::from(bounds.size.width) * f32::from(level.min(100)) / 100.;
+            if fill <= 0. {
+                return;
+            }
+            let bottom = bounds.origin.y + bounds.size.height;
+            let mut wave = PathBuilder::stroke(px(2.5));
+            for i in 0..=96 {
+                let t = i as f32 / 96.;
+                let offset = 5.5 + 2. * (t * std::f32::consts::TAU * 1.65).sin();
+                let p = point(bounds.origin.x + px(t * fill), bottom - px(offset));
+                if i == 0 {
+                    wave.move_to(p)
+                } else {
+                    wave.line_to(p)
+                }
+            }
+            if let Ok(path) = wave.build() {
+                window.paint_path(path, accent);
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+}
+
+pub(super) fn battery_card(data: &services::UPowerData, cx: &App) -> impl IntoElement {
+    use crate::{
+        icons,
+        language::{text, tr},
+        windows::ShellWindows,
+    };
+    use gpui::px;
+    let colors = &cx.theme().colors;
+    let accent = colors.accent;
+    let hover_border = colors.text_muted;
+    let battery = data.battery.as_ref();
+    let prefix = cx.config().launcher.modules.power.prefix.clone();
+    let status = match battery {
+        None => text("No battery").to_owned(),
+        Some(b) if b.is_charging() => format_time_remaining(b)
+            .map(|time| format!("{} · {time}", text("Charging")))
+            .unwrap_or_else(|| text("Charging").to_owned()),
+        Some(b) if b.is_full() => text("Fully charged").to_owned(),
+        Some(_) if data.on_battery == Some(false) => text("Plugged in").to_owned(),
+        Some(b) => format_time_remaining(b).unwrap_or_else(|| text("On Battery").to_owned()),
+    };
+    let limit = if let Some(limit) = data.charge_limit {
+        Some(if limit.enabled {
+            limit.end_threshold
+        } else {
+            Some(100)
+        })
+    } else if battery.is_some() && crate::battery_limit::available() {
+        Some(crate::battery_limit::state(cx).confirmed)
+    } else {
+        None
+    };
+    let label = |icon, caption: String| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .child(Icon::new(icon).size(IconSize::XSmall))
+            .child(
+                div()
+                    .text_size(TextSize::XSmall.rems())
+                    .truncate()
+                    .child(caption),
+            )
+    };
+    div()
+        .id("battery-card")
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .group("battery-card")
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            ShellWindows::close_panel(cx);
+            crate::launcher::toggle(Some(prefix.clone()), cx);
+        })
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_w(px(0.))
+                .h(px(72.))
+                .rounded(Radius::Large.pixels())
+                .overflow_hidden()
+                .bg(colors.element_background)
+                .border_1()
+                .border_color(colors.border_variant)
+                .group_hover("battery-card", move |s| s.border_color(hover_border))
+                .when_some(battery, |el, b| el.child(liquid(b.percentage, accent)))
+                .child(
+                    div()
+                        .relative()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .pb(px(7.))
+                        .px(px(14.))
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(21.))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .when(battery.is_some_and(|b| b.is_critical()), |el| {
+                                            el.text_color(colors.status.error)
+                                        })
+                                        .child(
+                                            battery
+                                                .map(|b| format!("{}%", b.percentage))
+                                                .unwrap_or_else(|| text("AC").to_owned()),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(TextSize::XSmall.rems())
+                                        .truncate()
+                                        .child(status),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.))
+                                .when_some(limit, |el, end| {
+                                    el.child(label(
+                                        IconName::Heart,
+                                        end.map(|n| format!("{} {n}%", tr("Limit", "Лимит")))
+                                            .unwrap_or_else(|| {
+                                                tr("Check limit", "Узнать лимит").to_owned()
+                                            }),
+                                    ))
+                                })
+                                .when(data.power_profiles_available, |el| {
+                                    el.child(label(
+                                        icons::power_profile_icon(data.power_profile),
+                                        data.power_profile.label().to_owned(),
+                                    ))
+                                }),
+                        ),
+                ),
+        )
+        .when(battery.is_some(), |el| {
+            el.child(
+                div()
+                    .w(px(5.))
+                    .h(px(22.))
+                    .ml(px(2.))
+                    .rounded(px(3.))
+                    .bg(colors.border),
+            )
+        })
+}

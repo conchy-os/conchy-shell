@@ -122,10 +122,11 @@ pub enum LocalSlot {
     SessionRestorePrompt,
     VpnxAlert,
     VpnxSubscriptionExpiring,
+    ChargeLimit,
 }
 
 impl LocalSlot {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::ConfigError,
         Self::ThemeError,
         Self::ConfigWriteError,
@@ -134,6 +135,7 @@ impl LocalSlot {
         Self::SessionRestorePrompt,
         Self::VpnxAlert,
         Self::VpnxSubscriptionExpiring,
+        Self::ChargeLimit,
     ];
 
     /// Slot ids count down from the top of the range and the daemon's count up
@@ -235,7 +237,7 @@ impl NotificationSubscriber {
     ) {
         let id = slot.id();
         let timestamp_ms = now_ms();
-        let timeout_ms = if slot == LocalSlot::UpdatesAvailable {
+        let timeout_ms = if matches!(slot, LocalSlot::UpdatesAvailable | LocalSlot::ChargeLimit) {
             7000
         } else {
             0
@@ -247,7 +249,9 @@ impl NotificationSubscriber {
             body,
             urgency: if matches!(
                 slot,
-                LocalSlot::SessionRestorePrompt | LocalSlot::UpdatesAvailable
+                LocalSlot::SessionRestorePrompt
+                    | LocalSlot::UpdatesAvailable
+                    | LocalSlot::ChargeLimit
             ) {
                 1
             } else {

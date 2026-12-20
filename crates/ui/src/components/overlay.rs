@@ -71,6 +71,9 @@ pub(crate) fn overlay_shell(
 
     let backdrop_div = div()
         .id(id)
+        // The entire backdrop owns pointer input, including transparent
+        // areas outside the popup. Do not hover or click controls below it.
+        .occlude()
         .track_focus(&focus_handle)
         .absolute()
         .inset_0()
@@ -124,5 +127,24 @@ pub(crate) fn overlay_shell(
             .child(content_card),
     };
 
-    deferred(laid_out).with_priority(priority)
+    deferred(WindowBackdrop(laid_out.into_any_element())).with_priority(priority)
+}
+
+/// A deferred element still gets its layout from its trigger, which can be
+/// only a few pixels wide. Anchor the click catcher to the whole window.
+#[derive(IntoElement)]
+struct WindowBackdrop(gpui::AnyElement);
+
+impl gpui::RenderOnce for WindowBackdrop {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let viewport = window.viewport_size();
+        anchored().position(Point::default()).child(
+            div()
+                .relative()
+                .flex_none()
+                .w(viewport.width)
+                .h(viewport.height)
+                .child(self.0),
+        )
+    }
 }

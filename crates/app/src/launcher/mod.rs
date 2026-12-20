@@ -286,7 +286,7 @@ impl Launcher {
             if module_changed {
                 self.build_root(cx);
                 self.detail_focus = None;
-                self.clear_body();
+                self.clear_body(cx);
                 self.invalidate(true, cx);
                 return;
             }
@@ -311,7 +311,8 @@ impl Launcher {
         cx.notify();
     }
 
-    fn clear_body(&mut self) {
+    fn clear_body(&mut self, cx: &mut Context<Self>) {
+        modules::config::select::close(cx);
         self.body = None;
         self.entries.clear();
         self.rows.clear();
@@ -562,7 +563,7 @@ impl Launcher {
         self.input.set_text(text.clone());
         self.input.select_all();
         self.routed_input = text;
-        self.clear_body();
+        self.clear_body(cx);
         self.invalidate(true, cx);
     }
 
@@ -589,7 +590,7 @@ impl Launcher {
             index,
             controls: Vec::new(),
         });
-        self.clear_body();
+        self.clear_body(cx);
         self.invalidate(false, cx);
     }
 
@@ -619,6 +620,12 @@ impl Launcher {
                     let on_change = dropdown.on_change.clone();
                     on_change(value, window, cx);
                 }
+            }
+            NavKey::Left | NavKey::Right | NavKey::Up | NavKey::Down
+                if self.query().is_empty() && self.metas[self.route.module].id == "power" =>
+            {
+                let split = self.entries.partition_point(|entry| entry.section == 0);
+                self.selected = power_neighbor(self.selected, split, count, key);
             }
             NavKey::Left if grid => self.selected = self.selected.saturating_sub(1),
             NavKey::Right if grid => {
@@ -790,6 +797,7 @@ impl Launcher {
         if !self.menu_enabled() {
             return;
         }
+        modules::config::select::close(cx);
         self.menu = match self.menu {
             Some(_) => None,
             None => self
@@ -896,6 +904,13 @@ impl Launcher {
             return crate::language::tr("Esc to go back", "Esc Назад").to_string();
         }
         let meta = &self.metas[self.route.module];
+        if meta.id == "power"
+            && self.query().is_empty()
+            && self.entries.iter().any(|e| e.section == 1)
+        {
+            return crate::language::tr("↑ ↓  Select   ← →  Column", "↑ ↓  Выбор   ← →  Колонка")
+                .into();
+        }
         if meta.default {
             return self
                 .metas
@@ -1025,6 +1040,7 @@ impl Launcher {
                 });
             div()
                 .id(("launcher-item", entry_ix))
+                .overflow_hidden()
                 .flex_1()
                 .min_w(px(0.))
                 .h_full()
@@ -1073,7 +1089,7 @@ impl Launcher {
             .into_any_element()
     }
 
-    fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let scroll = |child: AnyElement, handle: &ScrollHandle| {
             div()
                 .id("launcher-scroll")
@@ -1100,14 +1116,84 @@ impl Launcher {
                 };
                 row::empty_view(empty)
             }
+            Body::Collection(collection) if self.metas[self.route.module].id == "power" => {
+                // Both sections fit in full. Keep the existing action indices and
+                // render each section vertically, independent of its neighbour.
+                let mut columns = div().flex().w_full().gap(px(10.)).px(px(10.)).py(px(6.));
+                for (index, section) in collection.sections.iter().enumerate() {
+                    let mut rows = Vec::new();
+                    for (ix, row) in self.rows.iter().enumerate() {
+                        if let Row::Items(range) = row
+                            && self.entries[range.start].section == index
+                        {
+                            rows.push(
+                                div()
+                                    .w_full()
+                                    .h(px(54.))
+                                    .flex_none()
+                                    .overflow_hidden()
+                                    .child(self.render_row(ix, window, cx)),
+                            );
+                        }
+                    }
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    columns = columns.child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .p(px(5.))
+                            .child(
+                                div()
+                                    .px(px(8.))
+                                    .h(px(40.))
+                                    .flex()
+                                    .flex_col()
+                                    .justify_center()
+                                    .children(
+                                        section
+                                            .title
+                                            .clone()
+                                            .map(|title| Label::new(title).size(TextSize::Small)),
+                                    )
+                                    .children(section.subtitle.clone().map(|sub| {
+                                        Label::new(sub)
+                                            .size(TextSize::XSmall)
+                                            .color(Color::Muted)
+                                            .truncate()
+                                    })),
+                            )
+                            .children(rows),
+                    );
+                }
+                scroll(columns.into_any_element(), &self.body_scroll)
+            }
             Body::Collection(collection) => {
                 let this = cx.entity().downgrade();
-                // Rows are as tall as the first row of items; a header is
-                // never measured.
-                let measured = self
-                    .rows
-                    .iter()
-                    .position(|row| matches!(row, Row::Items(_)));
+                // Uniform rows must accommodate two lines even when the
+                // first result only has a title.
+                let measured = match collection.layout {
+                    Layout::List {
+                        show_detail: false, ..
+                    } => self
+                        .entries
+                        .iter()
+                        .position(|entry| {
+                            let item = &collection.sections[entry.section].items[entry.index];
+                            item.subtitle.is_some() && !item.id.starts_with("vpnx-ctrl-")
+                        })
+                        .map(|i| self.entry_rows[i]),
+                    _ => None,
+                }
+                .or_else(|| {
+                    self.rows
+                        .iter()
+                        .position(|row| matches!(row, Row::Items(_)))
+                });
                 // The list sizes itself from its own style, so it needs a
                 // parent with a definite height.
                 let list = div().size_full().child(
@@ -1301,6 +1387,7 @@ impl Launcher {
         Some(
             div()
                 .absolute()
+                .occlude()
                 .right(Spacing::Large.pixels())
                 .bottom(px(48.))
                 .w(px(300.))
@@ -1368,7 +1455,7 @@ pub fn launcher_target_size(
         return Size::new(px(424.), px(428.));
     }
     if module_id == "power" {
-        return Size::new(px(510.), px(312.));
+        return Size::new(px(510.), px(416.));
     }
     let (mod_width, mod_height) = match module_id {
         "config" => (config.modules.config.width, config.modules.config.height),
@@ -1404,6 +1491,38 @@ enum NavKey {
     Left,
     Right,
     Enter,
+}
+
+fn power_neighbor(current: usize, split: usize, count: usize, key: NavKey) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    let (start, end) = if current < split {
+        (0, split)
+    } else {
+        (split, count)
+    };
+    match key {
+        NavKey::Down if current + 1 == end => start,
+        NavKey::Down => current + 1,
+        NavKey::Up if current == start => end - 1,
+        NavKey::Up => current - 1,
+        _ if split == 0 || split >= count => current,
+        NavKey::Left if current >= split => (current - split).min(split - 1),
+        NavKey::Right if current < split => (current + split).min(count - 1),
+        _ => current,
+    }
+}
+
+#[test]
+fn power_columns_keep_the_row_and_clamp_at_the_last_profile() {
+    assert_eq!(power_neighbor(1, 3, 7, NavKey::Right), 4);
+    assert_eq!(power_neighbor(2, 3, 7, NavKey::Down), 0);
+    assert_eq!(power_neighbor(3, 3, 7, NavKey::Up), 6);
+    assert_eq!(power_neighbor(0, 3, 3, NavKey::Up), 2);
+    assert_eq!(power_neighbor(6, 3, 7, NavKey::Left), 2);
+    assert_eq!(power_neighbor(2, 3, 3, NavKey::Right), 2);
+    assert_eq!(power_neighbor(0, 0, 0, NavKey::Left), 0);
 }
 
 fn close(window: &mut Window, cx: &mut App) {
@@ -1453,12 +1572,17 @@ impl Render for Launcher {
             }
             None => None,
         };
-        let body = self.render_body(cx);
+        let body = self.render_body(window, cx);
         self.reveal_focus = false;
         let menu = self.render_menu(cx);
 
         div()
-            .id("launcher")
+            .id((
+                "launcher",
+                self.current_page()
+                    .map(Page::entity_id)
+                    .unwrap_or(self.owner),
+            ))
             .font_family("Noto Sans")
             .track_focus(&self.focus_handle)
             .key_context(crate::keybinds::LAUNCHER_KEY_CONTEXT)
@@ -1562,7 +1686,17 @@ impl Render for Launcher {
                 .children(dropdown)
                 .child(body),
             )
-            .children(menu)
+            .when_some(menu, |root, menu| {
+                root.child(div().absolute().inset_0().occlude().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.menu = None;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ))
+                .child(menu)
+            })
     }
 }
 
