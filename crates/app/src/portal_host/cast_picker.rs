@@ -21,12 +21,14 @@ use gpui::{
     prelude::*, px,
 };
 use ui::{
-    ActiveTheme, Button, ButtonCommon, ButtonStyle, Checkbox, Clickable, Color, Disableable, Label,
-    LabelCommon, Modal, Spacing, TextSize, TintColor, ToggleState, h_flex, modal_overlay, v_flex,
+    ActiveTheme, Button, ButtonCommon, ButtonStyle, Clickable, Color, Disableable, Icon, IconName,
+    IconSize, Label, LabelCommon, Modal, Spacing, TextSize, TintColor, h_flex, modal_overlay,
+    v_flex,
 };
 use zbus::zvariant::OwnedValue;
 
 use super::access::{Pending, dialog_closed, enqueue, overlay_options};
+use crate::language::tr;
 use crate::state::AppState;
 
 type Reply = oneshot::Sender<(u32, CastPickResult)>;
@@ -66,22 +68,43 @@ impl CastPending {
 
 /// Gather monitors and windows, then queue the picker.
 pub(super) fn request(id: String, req: CastPickRequest, reply: Reply, cx: &mut App) {
-    let monitors = if req.types & SOURCE_MONITOR != 0 {
+    let mut monitors = if req.types & SOURCE_MONITOR != 0 {
         monitors(cx)
     } else {
         Vec::new()
     };
+    let backend = (req.types & SOURCE_MONITOR != 0 && cx.has_global::<AppState>())
+        .then(|| AppState::compositor(cx).backend());
     let want_windows = req.types & SOURCE_WINDOW != 0;
     let (tx, rx) = oneshot::channel();
     tokio::spawn(async move {
-        let _ = tx.send(if want_windows {
-            fetch_windows().await
-        } else {
-            Vec::new()
-        });
+        // The bar only tracks workspace names. Query active modes off the UI thread.
+        if let Some(backend) = backend
+            && let Ok(Ok(outputs)) = tokio::task::spawn_blocking(move || {
+                services::compositor::outputs::query_monitors(backend)
+            })
+            .await
+        {
+            monitors = outputs
+                .into_iter()
+                .filter(|m| !m.is_disabled)
+                .map(|m| MonitorItem {
+                    label: format!("{}  ·  {} × {}", m.name, m.width, m.height),
+                    connector: m.name,
+                })
+                .collect();
+        }
+        let _ = tx.send((
+            monitors,
+            if want_windows {
+                fetch_windows().await
+            } else {
+                Vec::new()
+            },
+        ));
     });
     cx.spawn(async move |cx| {
-        let raw = rx.await.unwrap_or_default();
+        let (monitors, raw) = rx.await.unwrap_or_default();
         cx.update(|cx| {
             let windows = raw
                 .into_iter()
@@ -115,7 +138,7 @@ fn monitors(cx: &App) -> Vec<MonitorItem> {
             .iter()
             .map(|m| MonitorItem {
                 connector: m.name.clone(),
-                label: format!("{}  ({}×{})", m.name, m.width, m.height),
+                label: m.name.clone(),
             })
             .collect();
     }
@@ -279,8 +302,12 @@ impl CastPicker {
                 .map(|m| {
                     (
                         Key::Monitor(m.connector.clone()),
+                        if m.connector.starts_with("eDP") {
+                            tr("Built-in display", "Встроенный экран").into()
+                        } else {
+                            tr("Entire display", "Весь экран").into()
+                        },
                         m.label.clone(),
-                        String::new(),
                     )
                 })
                 .collect(),
@@ -355,6 +382,7 @@ impl CastPicker {
             Tab::Screens
         };
         if self.has_tab(other) {
+            self.selected.clear();
             self.tab = other;
             self.cursor = 0;
         }
@@ -406,8 +434,11 @@ impl Render for CastPicker {
         }
 
         let mut tabs = h_flex().gap(Spacing::Small.pixels());
-        for (tab, label) in [(Tab::Screens, "Screens"), (Tab::Windows, "Windows")] {
-            if !self.has_tab(tab) {
+        for (tab, label) in [
+            (Tab::Screens, tr("Screens", "Экраны")),
+            (Tab::Windows, tr("Windows", "Окна")),
+        ] {
+            if !self.has_tab(Tab::Screens) || !self.has_tab(Tab::Windows) {
                 continue;
             }
             tabs = tabs.child(
@@ -415,10 +446,12 @@ impl Render for CastPicker {
                     .style(if self.tab == tab {
                         ButtonStyle::Tinted(TintColor::Accent)
                     } else {
-                        ButtonStyle::Outlined
+                        ButtonStyle::Subtle
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.tab = tab;
+                        if this.tab != tab {
+                            this.switch_tab();
+                        }
                         this.cursor = 0;
                         cx.notify();
                     })),
@@ -433,56 +466,101 @@ impl Render for CastPicker {
             .gap(px(2.));
         for (i, (key, title, sub)) in rows.iter().enumerate() {
             let on = self.selected.contains(key);
-            let label = if sub.is_empty() {
-                title.clone()
-            } else {
-                format!("{title} — {sub}")
-            };
             let key = key.clone();
-            let cursor = i == self.cursor;
+            let colors = cx.theme().colors();
+            let icon = if self.tab == Tab::Screens {
+                IconName::ScreenShare
+            } else {
+                IconName::Layers
+            };
             list = list.child(
-                div()
-                    .rounded(px(4.))
-                    .when(cursor, |d| d.bg(cx.theme().colors().element_hover))
+                h_flex()
+                    .id(("cast-row", i))
+                    .cursor_pointer()
+                    .gap(px(14.))
+                    .px(px(16.))
+                    .py(px(12.))
+                    .rounded(px(7.))
+                    .border_1()
+                    .border_color(if on { colors.accent } else { colors.border })
+                    .bg(if on {
+                        colors.element_selected
+                    } else if i == self.cursor {
+                        colors.element_hover
+                    } else {
+                        colors.background
+                    })
+                    .hover(|d| d.bg(colors.element_hover))
+                    .child(Icon::new(icon).size(IconSize::XLarge).color(if on {
+                        Color::Accent
+                    } else {
+                        Color::Muted
+                    }))
                     .child(
-                        Checkbox::new(("cast-row", i), ToggleState::from(on))
-                            .label(label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.cursor = i;
-                                this.toggle(key.clone());
-                                cx.notify();
-                            })),
-                    ),
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(3.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_color(colors.text)
+                                    .child(title.clone()),
+                            )
+                            .when(!sub.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .truncate()
+                                        .text_size(TextSize::Small.rems())
+                                        .text_color(colors.text_muted)
+                                        .child(sub.clone()),
+                                )
+                            }),
+                    )
+                    .when(on, |d| {
+                        d.child(Icon::new(IconName::Check).color(Color::Accent))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.cursor = i;
+                        this.toggle(key.clone());
+                        cx.notify();
+                    })),
             );
         }
         if rows.is_empty() {
-            list = list.child(Label::new("Nothing to share").color(Color::Muted));
+            list = list.child(
+                Label::new(tr("No sources available", "Нет доступных источников"))
+                    .color(Color::Muted),
+            );
         }
 
-        let who = if self.req.app_id.is_empty() {
-            "An application wants to capture your screen".to_string()
-        } else {
-            format!("{} wants to capture your screen", self.req.app_id)
+        let who = match self.req.app_id.as_str() {
+            "com.discordapp.Discord" => "Discord".to_string(),
+            "" => tr("Unknown application", "Неизвестное приложение").to_string(),
+            id => app_display_name(id, cx),
         };
         let footer = h_flex()
             .justify_end()
             .gap(Spacing::Small.pixels())
             .child(
                 Button::new("cast-cancel", crate::language::text("Cancel"))
-                    .style(ButtonStyle::Outlined)
+                    .style(ButtonStyle::Subtle)
                     .on_click(cx.listener(|this, _, _, cx| this.finish(false, cx))),
             )
             .child(
-                Button::new("cast-share", "Share")
+                Button::new("cast-share", tr("Share", "Поделиться"))
                     .style(ButtonStyle::Tinted(TintColor::Accent))
                     .disabled(self.selected.is_empty())
                     .on_click(cx.listener(|this, _, _, cx| this.finish(true, cx))),
             );
         let modal = Modal::new()
-            .title("Share your screen")
-            .width(px(520.))
+            .title(tr("Share screen", "Демонстрация экрана"))
+            .width(px(460.))
             .child(Label::new(who).size(TextSize::Small).color(Color::Muted))
-            .child(tabs)
+            .when(
+                self.has_tab(Tab::Screens) && self.has_tab(Tab::Windows),
+                |d| d.child(tabs),
+            )
             .child(list)
             .footer(footer);
 
