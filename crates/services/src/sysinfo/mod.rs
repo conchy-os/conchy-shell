@@ -11,6 +11,50 @@ use tracing::debug;
 
 use crate::lifecycle::{Lifecycle, ManagedService, RunToken};
 
+fn busy_percent(previous: u64, current: u64, elapsed: u64) -> Option<u32> {
+    let idle = current.checked_sub(previous)?;
+    if elapsed == 0 || idle > elapsed + 50 {
+        return None;
+    }
+    Some(100 - (idle.min(elapsed) * 100 / elapsed) as u32)
+}
+
+fn gpu_meter() -> impl FnMut() -> Option<u32> {
+    let source = (0..16).find_map(|card| {
+        let root = std::path::PathBuf::from(format!("/sys/class/drm/card{card}/device"));
+        [
+            "gpu_busy_percent",
+            "tile0/gt0/gtidle/idle_residency_ms",
+            "gt/gt0/rc6_residency_ms",
+        ]
+        .into_iter()
+        .map(|name| root.join(name))
+        .find(|path| path.is_file())
+    });
+    let mut previous: Option<(Instant, u64)> = None;
+    move || {
+        let path = source.as_ref()?;
+        let value = std::fs::read_to_string(path)
+            .ok()?
+            .trim()
+            .parse::<u64>()
+            .ok()?;
+        if path.ends_with("gpu_busy_percent") {
+            return Some(value.min(100) as u32);
+        }
+        let now = Instant::now();
+        let (then, idle) = previous.replace((now, value))?;
+        busy_percent(idle, value, now.duration_since(then).as_millis() as u64)
+    }
+}
+
+#[test]
+fn gpu_residency_handles_idle_load_and_counter_resets() {
+    assert_eq!(busy_percent(100, 1100, 1000), Some(0));
+    assert_eq!(busy_percent(100, 350, 1000), Some(75));
+    assert_eq!(busy_percent(100, 20, 1000), None);
+}
+
 /// Network speed and IP data.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NetworkInfo {
@@ -63,6 +107,9 @@ pub struct SysInfoData {
     pub history: std::collections::VecDeque<(u32, u32)>,
     /// CPU usage percentage (0-100).
     pub cpu_usage: u32,
+    /// Render GT activity (Xe) or the driver's busy percentage.
+    pub gpu_usage: Option<u32>,
+    pub gpu_history: std::collections::VecDeque<Option<u32>>,
     /// Memory usage percentage (0-100).
     pub memory_usage: u32,
     /// Total memory in GB.
@@ -174,6 +221,7 @@ fn format_speed(kb_per_sec: u32) -> String {
 
 /// Poll until the run ends. Reads cannot fail, so this never retries.
 fn poll(data: &Mutable<SysInfoData>, token: &RunToken) -> anyhow::Result<()> {
+    let mut gpu = gpu_meter();
     let mut system = System::new();
     let mut components = Components::new_with_refreshed_list();
     let mut disks = Disks::new_with_refreshed_list();
@@ -194,6 +242,12 @@ fn poll(data: &Mutable<SysInfoData>, token: &RunToken) -> anyhow::Result<()> {
             &mut last_transmitted,
         );
 
+        new_data.gpu_usage = gpu();
+        new_data.gpu_history = data.lock_ref().gpu_history.clone();
+        if new_data.gpu_history.len() >= 60 {
+            new_data.gpu_history.pop_front();
+        }
+        new_data.gpu_history.push_back(new_data.gpu_usage);
         new_data.history = data.lock_ref().history.clone();
         if new_data.history.len() >= 60 {
             new_data.history.pop_front();
@@ -320,6 +374,8 @@ fn fetch_system_info(
 
     SysInfoData {
         cpu_usage,
+        gpu_usage: None,
+        gpu_history: Default::default(),
         history: Default::default(),
         memory_usage,
         memory_total_gb,

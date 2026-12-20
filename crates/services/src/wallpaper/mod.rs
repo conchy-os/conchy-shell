@@ -173,6 +173,9 @@ fn start_daemon(token: RunToken) {
 
         if running {
             debug!("awww daemon already running");
+            if let Some(path) = current_wallpaper() {
+                overview_background(&path);
+            }
             token.active();
             return;
         }
@@ -240,6 +243,57 @@ fn show_login_backdrop() {
     }
 }
 
+// A second background layer sits underneath the overview, not the
+// individual workspaces. Recompute the small static image only on changes.
+fn overview_background(source: &std::path::Path) {
+    if std::env::var_os("CONCHY_SOCKET").is_none() {
+        return;
+    }
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return;
+    };
+    let Ok(img) = image::open(source) else { return };
+    let path = PathBuf::from(dir).join("conchy-overview.png");
+    if img
+        .thumbnail(640, 420)
+        .blur(8.)
+        .brighten(-24)
+        .save(&path)
+        .is_err()
+    {
+        return;
+    }
+    let ready = || {
+        Command::new("awww")
+            .args(["query", "-n", "overview"])
+            .output()
+            .is_ok_and(|o| o.status.success() && !o.stdout.is_empty())
+    };
+    if !ready() {
+        if Command::new("awww-daemon")
+            .args(["--no-cache", "-n", "overview"])
+            .spawn()
+            .is_err()
+        {
+            return;
+        }
+        for _ in 0..30 {
+            thread::sleep(std::time::Duration::from_millis(100));
+            if ready() {
+                break;
+            }
+        }
+    }
+    if !Command::new("awww")
+        .args(["img", "-n", "overview", "--transition-type", "none"])
+        .arg(path)
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        warn!("Could not set the overview backdrop");
+    }
+}
+
 /// Set wallpaper using awww, waiting for it so the child is reaped and a
 /// failure is reported instead of assumed away.
 fn set_wallpaper_awww(path: &std::path::Path) -> anyhow::Result<()> {
@@ -255,6 +309,7 @@ fn set_wallpaper_awww(path: &std::path::Path) -> anyhow::Result<()> {
         .status()?;
     anyhow::ensure!(status.success(), "awww img exited with {status}");
     debug!("Wallpaper set to: {}", path.display());
+    overview_background(path);
     Ok(())
 }
 

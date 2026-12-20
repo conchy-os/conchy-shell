@@ -30,6 +30,14 @@ const OBJECT_PATH: &str = "/org/freedesktop/Notifications";
 const DEFAULT_TIMEOUT_MS: i32 = 5000;
 const DEFAULT_ACTION_KEY: &str = "default";
 const MAX_NOTIFICATION_HISTORY: usize = 200;
+const HISTORY_AGE_MS: i64 = 24 * 60 * 60 * 1000;
+
+fn prune_history(data: &mut NotificationData, now: i64) {
+    data.notifications.retain(|n| {
+        data.popup_ids.contains(&n.id) || now.saturating_sub(n.timestamp_ms) < HISTORY_AGE_MS
+    });
+    data.recompute_unread();
+}
 
 /// Held while claiming or releasing the bus name and object path, so a stop
 /// followed quickly by a start cannot interleave and let the stop's late
@@ -506,6 +514,18 @@ impl ManagedService for NotificationSubscriber {
         let data = self.data.clone();
         let popups_held = self.popups_held.clone();
 
+        let cleanup_token = token.clone();
+        let history = data.clone();
+        tokio::spawn(async move {
+            cleanup_token
+                .run_until_cancelled(async {
+                    loop {
+                        tokio::time::sleep(Duration::from_secs(300)).await;
+                        prune_history(&mut history.lock_mut(), now_ms());
+                    }
+                })
+                .await;
+        });
         let subscriber = self.clone();
         self.jobs.run(token.clone(), move |command| {
             let subscriber = subscriber.clone();
@@ -1249,6 +1269,18 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(7200)).await;
         assert!(n.latest_popup().is_none());
         assert_eq!(n.data.lock_ref().notifications[0].actions[0].0, "open-upd");
+    }
+
+    #[test]
+    fn history_expires_without_removing_active_cards() {
+        let n = NotificationSubscriber::new();
+        n.post_local(LocalSlot::ThemeError, "active".into(), String::new());
+        n.post_local(LocalSlot::SessionRestorePrompt, "old".into(), String::new());
+        n.hide_restore_prompt();
+        let mut state = n.data.lock_mut();
+        prune_history(&mut state, now_ms() + HISTORY_AGE_MS + 1);
+        assert_eq!(state.notifications.len(), 1);
+        assert_eq!(state.notifications[0].summary, "active");
     }
 
     #[test]

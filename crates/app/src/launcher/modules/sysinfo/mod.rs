@@ -102,7 +102,7 @@ impl Render for SysInfoModule {
         let colors = cx.theme().colors();
         let status = &colors.status;
         let accent = colors.accent;
-        let graph = |cpu: bool| {
+        let graph = |series: u8| {
             div()
                 .flex()
                 .flex_1()
@@ -110,7 +110,13 @@ impl Render for SysInfoModule {
                 .items_end()
                 .gap(px(2.))
                 .children((0..60).map(|i| {
-                    let v = data.history.get(i).map(|p| if cpu { p.0 } else { p.1 });
+                    let v = if series == 2 {
+                        data.gpu_history.get(i).copied().flatten()
+                    } else {
+                        data.history
+                            .get(i)
+                            .map(|p| if series == 0 { p.0 } else { p.1 })
+                    };
                     div()
                         .flex_1()
                         .h(px(v.map_or(0., |v| 1. + v as f32 * 0.62)))
@@ -158,9 +164,10 @@ impl Render for SysInfoModule {
                         data.memory_usage,
                         memory_detail,
                         cx,
-                    )),
+                    ))
+                    .when_some(data.gpu_usage,|el,usage|el.child(gauge("GPU",IconName::Layers,usage,crate::language::tr("Graphics activity","Активность GPU").to_string(),cx))),
             )
-            .child(h_flex().gap(px(20.)).child(graph(true)).child(graph(false)))
+            .child(h_flex().gap(px(20.)).child(graph(0)).child(graph(1)).when(data.gpu_usage.is_some(),|el|el.child(graph(2))))
             .child(
                 div()
                     .flex()

@@ -89,6 +89,17 @@ impl SysInfo {
             });
         }
 
+        if let Some(gpu) = self.data.gpu_usage {
+            stats.push(SysInfoStat {
+                icon: IconName::Layers,
+                text: if ctx.vertical {
+                    gpu.to_string()
+                } else {
+                    format!("GPU {gpu}%")
+                },
+                color: usage_ink(gpu),
+            });
+        }
         if config.show_memory {
             let memory_usage = self.data.memory_usage;
             stats.push(SysInfoStat {
