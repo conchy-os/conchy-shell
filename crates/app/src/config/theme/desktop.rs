@@ -137,6 +137,11 @@ async fn reload_terminals() {
 pub(crate) fn sync(theme: &Theme) {
     let Ok(dir) = config_dir() else { return };
     if let Some(home) = dir.parent()
+        && let Err(err) = super::firefox::sync(home, theme)
+    {
+        tracing::warn!("Failed to publish Firefox theme: {err:#}");
+    }
+    if let Some(home) = dir.parent()
         && let Err(err) = super::zed::sync(home, theme)
     {
         tracing::warn!("Failed to publish Zed theme: {err:#}");

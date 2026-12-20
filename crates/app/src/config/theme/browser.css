@@ -1,0 +1,43 @@
+/* Conchy OS • browser chrome only */
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  :root {
+    --toolbar-bgcolor: @panel !important;
+    --toolbar-color: @fg !important;
+    --toolbar-field-background-color: @bg !important;
+    --toolbar-field-focus-background-color: @bg !important;
+    --toolbar-field-color: @fg !important;
+    --toolbar-field-focus-color: @fg !important;
+    --toolbar-field-focus-border-color: @accent !important;
+    --toolbarbutton-icon-fill: @fg !important;
+    --toolbarbutton-hover-background: @accent20 !important;
+    --toolbarbutton-active-background: @accent35 !important;
+    --toolbarseparator-color: @border !important;
+    --lwt-accent-color: @bg !important;
+    --lwt-text-color: @fg !important;
+    --tab-selected-bgcolor: @panel !important;
+    --tab-selected-textcolor: @accent !important;
+    --tab-selected-outline-color: transparent !important;
+    --tab-border-radius: 6px !important;
+    --focus-outline-color: @accent !important;
+    --arrowpanel-background: @panel !important;
+    --arrowpanel-color: @fg !important;
+    --arrowpanel-border-color: @border !important;
+    --urlbarView-highlight-background: @accent25 !important;
+    --urlbarView-highlight-color: @fg !important;
+    --urlbarView-url-color: @accent !important;
+    --sidebar-background-color: @bg !important;
+    --sidebar-text-color: @fg !important;
+  }
+  #navigator-toolbox, #TabsToolbar, #sidebar-main {
+    background: @bg !important; color: @fg !important;
+  }
+  #navigator-toolbox { border-bottom: 1px solid @border !important; }
+  #nav-bar, #PersonalToolbar { background: @panel !important; color: @fg !important; }
+  #navigator-toolbox, #urlbar-input, .tab-label, #sidebar-main {
+    font-family: "Noto Sans", sans-serif !important;
+  }
+  .tab-background[selected] { box-shadow: inset 0 -2px @accent !important; }
+  .tab-label[selected], .tabbrowser-tab[selected] .tab-label { color: @accent !important; }
+  #urlbar-background { border-radius: 7px !important; }
+  #urlbar[focused] #urlbar-background { outline: 1px solid @accent !important; }
+}
