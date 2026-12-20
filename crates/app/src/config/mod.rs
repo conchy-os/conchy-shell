@@ -6,6 +6,7 @@ mod signals;
 mod state;
 pub mod store;
 mod theme;
+pub(crate) use theme::desktop::ansi_prompt;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
