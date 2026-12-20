@@ -21,7 +21,7 @@ fn fragments(theme: &Theme) -> [(&'static str, String); 2] {
     );
     let selection = hex(p.base03);
     let mut terminal = format!(
-        "background = {bg}\nforeground = {fg}\ncursor-color = {accent}\ncursor-text = {bg}\nselection-background = {selection}\nselection-foreground = {fg}\n"
+        "background = {bg}\nbackground-opacity = 0.94\nforeground = {fg}\ncursor-color = {accent}\ncursor-text = {bg}\nselection-background = {selection}\nselection-foreground = {fg}\n"
     );
     // Some generated Base16 slots are dark containers. Keep ANSI text legible
     // while retaining distinct error, success and warning hues.

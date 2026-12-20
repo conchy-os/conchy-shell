@@ -226,6 +226,7 @@ fn scan_application_dirs(dirs: &[PathBuf]) -> Vec<Application> {
                 // A user entry, including Hidden=true, masks the same desktop ID.
                 if path.extension().map(|e| e == "desktop").unwrap_or(false)
                     && seen.insert(entry.file_name())
+                    && path != std::path::Path::new("/usr/share/applications/btop.desktop")
                     && let Some(app) = parse_desktop_file(&path)
                 {
                     apps.push(app);

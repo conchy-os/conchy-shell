@@ -95,6 +95,17 @@ struct Bar {
 impl Bar {
     /// Create a bar with configuration.
     fn new(cx: &mut Context<Self>) -> Self {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(180))
+                    .await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let config = cx.config().bar.clone();
         let ctx = BarCtx::new(&config, cx.theme());
         let bar = ConfigSignals::global(cx).bar.signal_cloned();
@@ -146,16 +157,42 @@ impl Render for Bar {
             bar.background_color(cx.theme())
         };
 
-        BarSurface::new(self.position.edge())
-            .shape(shape)
-            .background(fill)
-            .border(bar.show_border && !bubbles)
-            .padding(ctx.end_padding)
-            .inset(ctx.segment.inset)
-            .segment_gap(ctx.segment.gap)
-            .start(self.start.render(&ctx, cx))
-            .center(self.center.render(&ctx, cx))
-            .end(self.end.render(&ctx, cx))
+        // Move only the contents. Keep the Wayland exclusive zone stationary.
+        let step = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            / 180;
+        let (dx, dy) = [
+            (0., 0.),
+            (1., 0.),
+            (1., 1.),
+            (0., 1.),
+            (-1., 1.),
+            (-1., 0.),
+            (-1., -1.),
+            (0., -1.),
+            (1., -1.),
+        ][step as usize % 9];
+        gpui::div().size_full().overflow_hidden().bg(fill).child(
+            gpui::div()
+                .size_full()
+                .relative()
+                .left(px(dx))
+                .top(px(dy))
+                .child(
+                    BarSurface::new(self.position.edge())
+                        .shape(shape)
+                        .background(fill)
+                        .border(bar.show_border && !bubbles)
+                        .padding(ctx.end_padding)
+                        .inset(ctx.segment.inset)
+                        .segment_gap(ctx.segment.gap)
+                        .start(self.start.render(&ctx, cx))
+                        .center(self.center.render(&ctx, cx))
+                        .end(self.end.render(&ctx, cx)),
+                ),
+        )
     }
 }
 

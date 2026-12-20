@@ -1545,7 +1545,10 @@ impl Render for Launcher {
                 } else {
                     render_input_line(&self.input, &self.placeholder(), cx)
                 })
-                .background(cx.theme().surface(Config::global(cx).launcher.opacity))
+                .background(
+                    cx.theme()
+                        .surface(Config::global(cx).launcher.opacity.or(Some(0.94))),
+                )
                 .badge(badge)
                 .loading(loading)
                 .hints(self.footer_left())

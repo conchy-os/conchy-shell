@@ -172,7 +172,14 @@ impl KeyboardLayout {
                         ),
                         None => el.child(style::icon(ctx, KEYBOARD_ICON)),
                     })
-                    .child(style::value(ctx, style::label(ctx, short_name))),
+                    .child(
+                        gpui::div()
+                            .w(gpui::rems(1.7))
+                            .flex_none()
+                            .flex()
+                            .justify_center()
+                            .child(style::value(ctx, style::label(ctx, short_name))),
+                    ),
             )
             .into_any_element()
     }
