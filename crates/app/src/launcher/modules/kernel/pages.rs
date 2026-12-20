@@ -465,7 +465,7 @@ impl LauncherPage for InstalledKernelPage {
 
         let action_items = self.build_action_items(query, cx);
         if !action_items.is_empty() {
-            list = list.section(Section::new("Actions").items(action_items));
+            list = list.section(Section::new(crate::language::text("Actions")).items(action_items));
         }
 
         let info_items = self.build_info_items(query);
@@ -803,7 +803,7 @@ impl LauncherPage for AvailableKernelPage {
 
         let action_items = self.build_action_items(query, cx);
         if !action_items.is_empty() {
-            list = list.section(Section::new("Actions").items(action_items));
+            list = list.section(Section::new(crate::language::text("Actions")).items(action_items));
         }
 
         let info_items = self.build_info_items(query);

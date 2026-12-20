@@ -112,7 +112,7 @@ impl Action {
     /// Open a URL or path with `xdg-open`.
     pub fn open(target: impl Into<SharedString>) -> Self {
         let target = target.into();
-        Self::new("Open", move |_, _| {
+        Self::new(crate::language::text("Open"), move |_, _| {
             let mut open = Command::new("xdg-open");
             open.arg(target.as_ref());
             if let Err(err) = services::spawn_reaped(open, "xdg-open") {

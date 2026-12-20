@@ -242,7 +242,7 @@ impl ActiveWindow {
     /// centre of the bar is never an empty chip.
     fn idle_lines(format: &str, fallback: &str) -> Vec<String> {
         let lines: Vec<String> = Local::now()
-            .format(format)
+            .format_localized(format, crate::language::locale())
             .to_string()
             .lines()
             .map(str::trim)
@@ -250,7 +250,11 @@ impl ActiveWindow {
             .map(str::to_string)
             .collect();
         if lines.is_empty() {
-            vec![Local::now().format(fallback).to_string()]
+            vec![
+                Local::now()
+                    .format_localized(fallback, crate::language::locale())
+                    .to_string(),
+            ]
         } else {
             lines
         }

@@ -70,6 +70,9 @@ pub fn russian_month_genitive(month: u32) -> &'static str {
 pub const RUSSIAN_WEEKDAYS_SHORT: [&str; 7] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 pub fn format_subtitle(date: NaiveDate) -> String {
+    if !crate::language::russian() {
+        return date.format("%A, %d %b %Y").to_string();
+    }
     format!(
         "{}, {:02}.{:02}.{}",
         russian_weekday_full(date.weekday()),
@@ -80,10 +83,16 @@ pub fn format_subtitle(date: NaiveDate) -> String {
 }
 
 pub fn format_month_year(date: NaiveDate) -> String {
+    if !crate::language::russian() {
+        return date.format("%B %Y").to_string();
+    }
     format!("{} {}", russian_month_nominative(date.month()), date.year())
 }
 
 pub fn format_selected_header(date: NaiveDate) -> String {
+    if !crate::language::russian() {
+        return date.format("%A, %d %B").to_string();
+    }
     format!(
         "{} {} {}",
         russian_weekday_full(date.weekday()),
@@ -216,7 +225,7 @@ impl Render for CalendarPanel {
                             .text_size(TextSize::Medium.rems())
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(colors.text)
-                            .child("Календарь"),
+                            .child(crate::language::tr("Calendar", "Календарь")),
                     ),
             )
             .child(
@@ -316,7 +325,13 @@ impl Render for CalendarPanel {
             );
 
         let weekdays_header = div().flex().items_center().justify_between().children(
-            RUSSIAN_WEEKDAYS_SHORT.iter().map(|name| {
+            (if crate::language::russian() {
+                &RUSSIAN_WEEKDAYS_SHORT
+            } else {
+                &["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+            })
+            .iter()
+            .map(|name| {
                 div()
                     .w(px(36.))
                     .text_center()

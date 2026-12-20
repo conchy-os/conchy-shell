@@ -1209,7 +1209,7 @@ impl LauncherPage for PackagesModule {
                             .color(Color::Muted),
                     )
                     .child(
-                        Label::new("Refresh")
+                        Label::new(crate::language::text("Refresh"))
                             .size(TextSize::XSmall)
                             .color(Color::Muted),
                     ),

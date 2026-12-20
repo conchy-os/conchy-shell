@@ -25,28 +25,28 @@ fn render_power_actions(config: &PowerActionsConfig, cx: &App) -> impl IntoEleme
         .child(render_action_button(
             "power-action-sleep",
             IconName::Moon,
-            "Sleep",
+            crate::language::text("Sleep"),
             &config.sleep,
             cx,
         ))
         .child(render_action_button(
             "power-action-hibernate",
             IconName::HardDrive,
-            "Hibernate",
+            crate::language::text("Hibernate"),
             &config.hibernate,
             cx,
         ))
         .child(render_action_button(
             "power-action-reboot",
             IconName::Refresh,
-            "Reboot",
+            crate::language::text("Reboot"),
             &config.reboot,
             cx,
         ))
         .child(render_action_button(
             "power-action-poweroff",
             IconName::Power,
-            "Power off",
+            crate::language::text("Power off"),
             &config.poweroff,
             cx,
         ))

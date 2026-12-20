@@ -90,7 +90,11 @@ fn bluetooth_form(form: &mut Form, cx: &App) {
         let connect = {
             let (service, path) = (service.clone(), dev.path.clone());
             Action::new(
-                if connected { "Disconnect" } else { "Connect" },
+                if connected {
+                    crate::language::text("Disconnect")
+                } else {
+                    crate::language::text("Connect")
+                },
                 move |_, _| {
                     service.dispatch(if connected {
                         BluetoothCommand::DisconnectDevice(path.clone())
@@ -134,7 +138,7 @@ fn bluetooth_form(form: &mut Form, cx: &App) {
                 title: dev.name.clone().into(),
                 subtitle: subtitle.into(),
                 tag: Some(if connected {
-                    ("Connected".into(), Color::Success)
+                    (crate::language::text("Connected").into(), Color::Success)
                 } else {
                     ("Not connected".into(), Color::Muted)
                 }),

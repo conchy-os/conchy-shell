@@ -220,7 +220,9 @@ impl Render for WifiSection {
             let error = match attempt {
                 Some(WifiAttemptStatus::Failed(message)) => Some(message.clone()),
                 // Open networks get no prompt, so say it here.
-                Some(WifiAttemptStatus::NeedsPassword) => Some("Connection failed".into()),
+                Some(WifiAttemptStatus::NeedsPassword) => {
+                    Some(crate::language::text("Connection failed").into())
+                }
                 _ => None,
             };
             let connecting = attempt == Some(&WifiAttemptStatus::Connecting);
@@ -254,10 +256,13 @@ impl Render for WifiSection {
             el.child(list::hint("Scanning...", cx))
         })
         .when(!wifi_enabled, |el| {
-            el.child(list::empty_state("WiFi is off", cx))
+            el.child(list::empty_state(crate::language::text("WiFi is off"), cx))
         })
         .when(wifi_enabled && rows.is_empty(), |el| {
-            el.child(list::empty_state("No networks found", cx))
+            el.child(list::empty_state(
+                crate::language::text("No networks found"),
+                cx,
+            ))
         })
         .when(wifi_enabled && !rows.is_empty(), |el| {
             el.child(list::list("wifi-networks-list", cx).children(rows))
@@ -303,7 +308,11 @@ impl WifiSection {
                 "Signal: {}% • {}",
                 ap.strength,
                 if ap.security.is_empty() {
-                    if ap.public { "Open" } else { "Secured" }
+                    if ap.public {
+                        crate::language::text("Open")
+                    } else {
+                        crate::language::text("Secured")
+                    }
                 } else {
                     &ap.security
                 }
@@ -314,7 +323,11 @@ impl WifiSection {
                 ap.strength,
                 band,
                 if ap.security.is_empty() {
-                    if ap.public { "Open" } else { "Secured" }
+                    if ap.public {
+                        crate::language::text("Open")
+                    } else {
+                        crate::language::text("Secured")
+                    }
                 } else {
                     &ap.security
                 }
@@ -344,7 +357,7 @@ impl WifiSection {
                     format!("wifi-known-{index}"),
                     IconName::Check,
                     status_success,
-                    "Saved network",
+                    crate::language::text("Saved network"),
                 ))
             })
             .when(!band.is_empty(), |el| {
@@ -380,7 +393,7 @@ impl WifiSection {
                     format!("wifi-connect-{index}"),
                     IconName::ChevronRight,
                     text_muted,
-                    "Connect",
+                    crate::language::text("Connect"),
                 ))
             })
             .when(known && !connecting, |el| {
@@ -388,7 +401,7 @@ impl WifiSection {
                     format!("wifi-forget-{index}"),
                     IconName::Trash,
                     text_muted,
-                    "Forget network",
+                    crate::language::text("Forget network"),
                     forget,
                     cx,
                 ))
@@ -398,7 +411,7 @@ impl WifiSection {
                     format!("wifi-disconnect-{index}"),
                     IconName::Close,
                     status_success,
-                    "Disconnect",
+                    crate::language::text("Disconnect"),
                     disconnect,
                     cx,
                 ))
@@ -423,7 +436,9 @@ impl WifiSection {
             Some(WifiAttemptStatus::NeedsPassword) if known => {
                 Some("The saved password was not accepted".to_string())
             }
-            Some(WifiAttemptStatus::NeedsPassword) => Some("Wrong or missing password".to_string()),
+            Some(WifiAttemptStatus::NeedsPassword) => {
+                Some(crate::language::text("Wrong or missing password").to_string())
+            }
             Some(WifiAttemptStatus::Failed(message)) => Some(message.clone()),
             _ => None,
         };
@@ -431,7 +446,8 @@ impl WifiSection {
             Some(ap) => format!("Secured · signal {}%", ap.strength),
             None => "Out of range".to_string(),
         };
-        let password_line = render_masked_input_line(&prompt.input, "Password", '•', cx);
+        let password_line =
+            render_masked_input_line(&prompt.input, crate::language::text("Password"), '•', cx);
 
         let bg_primary = theme.colors.background;
         let accent_primary = theme.colors.accent;
@@ -623,7 +639,7 @@ impl WifiSection {
                     .child(if connecting {
                         "Connecting..."
                     } else {
-                        "Connect"
+                        crate::language::text("Connect")
                     }),
             )
             .child(

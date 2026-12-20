@@ -32,7 +32,7 @@ pub fn shortcuts_detail(_cx: &App) -> Detail {
                     .items_center()
                     .child(Icon::new(IconName::Keyboard).size(IconSize::Medium))
                     .child(
-                        Label::new("Shortcuts")
+                        Label::new(crate::language::text("Shortcuts"))
                             .size(TextSize::Medium)
                             .weight(FontWeight::BOLD),
                     )

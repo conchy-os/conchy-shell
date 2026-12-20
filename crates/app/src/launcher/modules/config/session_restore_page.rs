@@ -87,8 +87,10 @@ impl SessionRestorePage {
 
 pub fn item(page: &Entity<SessionRestorePage>) -> Item {
     let page = page.clone();
-    Item::new("session-restore", "Session restore")
-        .subtitle("Save and restore workspace columns and open applications")
+    Item::new("session-restore", crate::language::text("Session restore"))
+        .subtitle(crate::language::text(
+            "Save and restore workspace columns and open applications",
+        ))
         .icon(IconName::Layout)
         .keywords("session restore layout workspaces columns save resume exclude")
         .actions(super::system::edit())
@@ -99,8 +101,10 @@ fn render_form(form: &mut Form, page: &Entity<SessionRestorePage>, cx: &App) {
     let this = page.read(cx);
     rows::title(
         form,
-        "Session Layout Restore",
-        "Controls whether conchy-wm saves and restores workspaces, column widths, and apps",
+        crate::language::text("Session Layout Restore"),
+        crate::language::text(
+            "Controls whether conchy-wm saves and restores workspaces, column widths, and apps",
+        ),
     );
 
     let selected_idx = match this.config.mode {
@@ -112,9 +116,15 @@ fn render_form(form: &mut Form, page: &Entity<SessionRestorePage>, cx: &App) {
     rows::choice(
         form,
         "session-restore-mode",
-        "Restore on login",
-        "Off disables layout restore; Ask prompts on startup; Always launches automatically",
-        vec!["Off".into(), "Ask".into(), "Always".into()],
+        crate::language::text("Restore on login"),
+        crate::language::text(
+            "Off disables layout restore; Ask prompts on startup; Always launches automatically",
+        ),
+        vec![
+            crate::language::text("Off").into(),
+            crate::language::text("Ask").into(),
+            crate::language::text("Always").into(),
+        ],
         Some(selected_idx),
         move |ix, cx| {
             let mode = match ix {
@@ -132,8 +142,10 @@ fn render_form(form: &mut Form, page: &Entity<SessionRestorePage>, cx: &App) {
         form,
         rows::Number {
             id: "session-restore-timeout".into(),
-            label: "Slot reservation timeout",
-            description: "Seconds conchy-wm holds workspace/column slots waiting for restored apps",
+            label: crate::language::text("Slot reservation timeout"),
+            description: crate::language::text(
+                "Seconds conchy-wm holds workspace/column slots waiting for restored apps",
+            ),
             value: this.config.slot_timeout_secs as f64,
             min: 5.0,
             max: 120.0,
@@ -205,7 +217,7 @@ fn render_form(form: &mut Form, page: &Entity<SessionRestorePage>, cx: &App) {
                 tag: None,
             },
             vec![
-                Action::new("Remove", move |_, cx| {
+                Action::new(crate::language::text("Remove"), move |_, cx| {
                     let next: Vec<String> =
                         list_rm.iter().filter(|x| *x != &target).cloned().collect();
                     page_rm.update(cx, |p, cx| p.persist_exclude(next.clone(), cx));

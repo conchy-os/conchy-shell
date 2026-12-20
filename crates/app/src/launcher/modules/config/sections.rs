@@ -61,7 +61,7 @@ use crate::windows::PanelsConfig;
 
 impl Editable for Config {
     fn title() -> &'static str {
-        "Settings"
+        crate::language::text("Settings")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -73,88 +73,95 @@ impl Editable for Config {
             Group::new(
                 "Desktop Shell",
                 vec![
-                    Field::nested("bar", "Bar", |c: &Self| &c.bar, |c: &mut Self| &mut c.bar)
-                        .icon(IconName::Layout)
-                        .describe("Position, style and widgets"),
+                    Field::nested(
+                        "bar",
+                        crate::language::text("Bar"),
+                        |c: &Self| &c.bar,
+                        |c: &mut Self| &mut c.bar,
+                    )
+                    .icon(IconName::Layout)
+                    .describe(crate::language::text("Position, style and widgets")),
                     Field::nested(
                         "launcher",
-                        "Launcher",
+                        crate::language::text("Launcher"),
                         |c: &Self| &c.launcher,
                         |c: &mut Self| &mut c.launcher,
                     )
                     .icon(IconName::MagnifyingGlass)
-                    .describe("Window size and search shortcuts"),
+                    .describe(crate::language::text("Window size and search shortcuts")),
                     Field::nested(
                         "dock",
-                        "Dock",
+                        crate::language::text("Dock"),
                         |c: &Self| &c.dock,
                         |c: &mut Self| &mut c.dock,
                     )
                     .icon(IconName::Layers)
-                    .describe("Position and visibility"),
+                    .describe(crate::language::text("Position and visibility")),
                     Field::nested(
                         "frame",
-                        "Frame",
+                        crate::language::text("Frame"),
                         |c: &Self| &c.frame,
                         |c: &mut Self| &mut c.frame,
                     )
                     .icon(IconName::Square)
-                    .describe("Screen frame and borders"),
+                    .describe(crate::language::text("Screen frame and borders")),
                     Field::nested(
                         "notification",
-                        "Notifications",
+                        crate::language::text("Notifications"),
                         |c: &Self| &c.notification,
                         |c: &mut Self| &mut c.notification,
                     )
                     .icon(IconName::Bell)
-                    .describe("Placement and sizes"),
+                    .describe(crate::language::text("Placement and sizes")),
                     Field::nested(
                         "control_center",
-                        "Control center",
+                        crate::language::text("Control center"),
                         |c: &Self| &c.control_center,
                         |c: &mut Self| &mut c.control_center,
                     )
                     .icon(IconName::Settings)
-                    .describe("Power commands"),
+                    .describe(crate::language::text("Power commands")),
                     Field::nested(
                         "osd",
-                        "On-screen display",
+                        crate::language::text("On-screen display"),
                         |c: &Self| &c.osd,
                         |c: &mut Self| &mut c.osd,
                     )
                     .icon(IconName::Sliders)
-                    .describe("Volume and brightness"),
+                    .describe(crate::language::text("Volume and brightness")),
                     Field::nested(
                         "panels",
-                        "Panels",
+                        crate::language::text("Panels"),
                         |c: &Self| &c.panels,
                         |c: &mut Self| &mut c.panels,
                     )
                     .icon(IconName::Layout)
-                    .describe("Popup panels and menus"),
+                    .describe(crate::language::text("Popup panels and menus")),
                     Field::nested(
                         "night_light",
-                        "Night light",
+                        crate::language::text("Night light"),
                         |c: &Self| &c.night_light,
                         |c: &mut Self| &mut c.night_light,
                     )
                     .icon(IconName::Moon)
-                    .describe("Warm screen tint and sunrise/sunset schedule"),
+                    .describe(crate::language::text(
+                        "Warm screen tint and sunrise/sunset schedule",
+                    )),
                 ],
             ),
             Group::new(
-                "Files",
+                crate::language::text("Files"),
                 vec![
                     Field::bundle(
                         "watch",
-                        "Hot reload",
+                        crate::language::text("Hot reload"),
                         vec![
                             Field::toggle("watch_config", "shell.kdl", lens!(watch_config)),
                             Field::toggle("watch_theme", "theme", lens!(watch_theme)),
                         ],
                     )
                     .icon(IconName::Refresh)
-                    .describe("Reload on file change"),
+                    .describe(crate::language::text("Reload on file change")),
                 ],
             ),
         ]
@@ -187,7 +194,7 @@ fn bar_look_field() -> Field<BarConfig> {
 
 impl Editable for BarConfig {
     fn title() -> &'static str {
-        "Bar"
+        crate::language::text("Bar")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -216,7 +223,7 @@ impl Editable for BarConfig {
                 vec![
                     Field::choice(
                         "position",
-                        "Position",
+                        crate::language::text("Position"),
                         lens!(position),
                         &BarPosition::ALL,
                         BarPosition::label,
@@ -225,7 +232,7 @@ impl Editable for BarConfig {
                     .preview(bar_preview),
                     Field::choice(
                         "style",
-                        "Style",
+                        crate::language::text("Style"),
                         lens!(style),
                         &BarStyle::ALL,
                         BarStyle::label,
@@ -235,7 +242,7 @@ impl Editable for BarConfig {
                                  becomes a side of the frame when that is on",
                     )
                     .preview(bar_preview),
-                    Field::number("size", "Size", lens!(size as f64))
+                    Field::number("size", crate::language::text("Size"), lens!(size as f64))
                         .range(16.0, 96.0)
                         .unit("px")
                         .describe("Thickness along the bar's main axis"),
@@ -250,10 +257,10 @@ impl Editable for BarConfig {
             )
             .preview(bar_preview),
             Group::new(
-                "Appearance",
+                crate::language::text("Appearance"),
                 vec![
                     opacity_field("Bar opacity", lens!(opacity or 1.0)),
-                    Field::toggle("show_border", "Border", lens!(show_border))
+                    Field::toggle("show_border", crate::language::text("Border"), lens!(show_border))
                         .describe("Hairline on the inner edge, or around a floating bar"),
                     Field::toggle(
                         "widget_background",
@@ -293,7 +300,7 @@ impl Editable for BarConfig {
 
 impl Editable for FrameConfig {
     fn title() -> &'static str {
-        "Frame"
+        crate::language::text("Frame")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -305,10 +312,11 @@ impl Editable for FrameConfig {
             Group::new(
                 "",
                 vec![
-                    Field::toggle("enabled", "Enabled", lens!(enabled)).describe(
-                        "A band around the work area. An attached bar and a taskbar dock \
+                    Field::toggle("enabled", crate::language::text("Enabled"), lens!(enabled))
+                        .describe(
+                            "A band around the work area. An attached bar and a taskbar dock \
                      become its sides; a floating bar or dock sits inside it",
-                    ),
+                        ),
                     Field::number("thickness", "Thickness", lens!(thickness as f64))
                         .range(0.0, 32.0)
                         .unit("px")
@@ -321,7 +329,7 @@ impl Editable for FrameConfig {
                     .range(0.0, 48.0)
                     .unit("px")
                     .describe(RADIUS_FOLLOWS_THEME),
-                    opacity_field("Opacity", lens!(opacity or 1.0))
+                    opacity_field(crate::language::text("Opacity"), lens!(opacity or 1.0))
                         .describe("Unset, the band matches the bar's background"),
                 ],
             )
@@ -347,10 +355,14 @@ impl Editable for BarSegmentsConfig {
                 .range(0.0, 16.0)
                 .unit("px")
                 .describe("Space between a segment and the bar's long edges"),
-            Field::number("padding", "Padding", lens!(padding or 0.0))
-                .range(0.0, 32.0)
-                .unit("px")
-                .describe("Space inside a segment's two ends"),
+            Field::number(
+                "padding",
+                crate::language::text("Padding"),
+                lens!(padding or 0.0),
+            )
+            .range(0.0, 32.0)
+            .unit("px")
+            .describe("Space inside a segment's two ends"),
         ]
     }
 }
@@ -445,7 +457,7 @@ fn widget_field(widget: &BarWidgetMeta) -> Option<Field<crate::bar::config::Modu
 
 impl Editable for crate::bar::config::ModulesConfig {
     fn title() -> &'static str {
-        "Bar widgets"
+        crate::language::text("Bar widgets")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -455,7 +467,7 @@ impl Editable for crate::bar::config::ModulesConfig {
 
 impl Editable for ClockConfig {
     fn title() -> &'static str {
-        "Clock"
+        crate::language::text("Clock")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -476,7 +488,7 @@ impl Editable for ClockConfig {
 
 impl Editable for BatteryConfig {
     fn title() -> &'static str {
-        "Battery"
+        crate::language::text("Battery")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -489,7 +501,7 @@ impl Editable for BatteryConfig {
 
 impl Editable for BarWorkspacesConfig {
     fn title() -> &'static str {
-        "Workspaces"
+        crate::language::text("Workspaces")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -502,7 +514,7 @@ impl Editable for BarWorkspacesConfig {
 
 impl Editable for TrayConfig {
     fn title() -> &'static str {
-        "System tray"
+        crate::language::text("System tray")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -517,13 +529,17 @@ impl Editable for TrayConfig {
 
 impl Editable for BarSysInfoConfig {
     fn title() -> &'static str {
-        "System info"
+        crate::language::text("System info")
     }
 
     fn fields() -> Vec<Field<Self>> {
         vec![
-            Field::toggle("show_cpu", "CPU", lens!(show_cpu)),
-            Field::toggle("show_memory", "Memory", lens!(show_memory)),
+            Field::toggle("show_cpu", crate::language::text("CPU"), lens!(show_cpu)),
+            Field::toggle(
+                "show_memory",
+                crate::language::text("Memory"),
+                lens!(show_memory),
+            ),
             Field::toggle("show_temp", "Temperature", lens!(show_temp)),
         ]
     }
@@ -531,7 +547,7 @@ impl Editable for BarSysInfoConfig {
 
 impl Editable for BarMprisConfig {
     fn title() -> &'static str {
-        "Media"
+        crate::language::text("Media")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -546,7 +562,7 @@ impl Editable for BarMprisConfig {
 
 impl Editable for ActiveWindowConfig {
     fn title() -> &'static str {
-        "Active window"
+        crate::language::text("Active window")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -562,7 +578,7 @@ impl Editable for ActiveWindowConfig {
 
 impl Editable for KeyboardLayoutConfig {
     fn title() -> &'static str {
-        "Keyboard layout"
+        crate::language::text("Keyboard layout")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -615,7 +631,7 @@ impl Editable for BarVpnxConfig {
 
 impl Editable for LauncherConfig {
     fn title() -> &'static str {
-        "Launcher"
+        crate::language::text("Launcher")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -639,16 +655,20 @@ impl Editable for LauncherConfig {
             Group::new(
                 "Window Geometry",
                 vec![
-                    Field::number("width", "Width", lens!(width as f64))
+                    Field::number("width", crate::language::text("Width"), lens!(width as f64))
                         .range(300.0, 2000.0)
                         .unit("px")
                         .describe("Launcher window width")
                         .preview(launcher_preview),
-                    Field::number("height", "Height", lens!(height as f64))
-                        .range(200.0, 1600.0)
-                        .unit("px")
-                        .describe("Launcher window height")
-                        .preview(launcher_preview),
+                    Field::number(
+                        "height",
+                        crate::language::text("Height"),
+                        lens!(height as f64),
+                    )
+                    .range(200.0, 1600.0)
+                    .unit("px")
+                    .describe("Launcher window height")
+                    .preview(launcher_preview),
                     Field::toggle("centered", "Centered", lens!(centered))
                         .describe(
                             "Center the window on the screen. Off, it hangs from the top \
@@ -676,7 +696,8 @@ impl Editable for LauncherConfig {
                         .range(0.0, 1000.0)
                         .unit("px")
                         .preview(launcher_preview),
-                    opacity_field("Opacity", lens!(opacity or 1.0)).preview(launcher_preview),
+                    opacity_field(crate::language::text("Opacity"), lens!(opacity or 1.0))
+                        .preview(launcher_preview),
                 ],
             )
             .preview(launcher_preview),
@@ -691,49 +712,59 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
     let field = match id {
         "apps" => Field::nested("apps", "Apps", |m: &M| &m.apps, |m: &mut M| &mut m.apps),
         "shell" => Field::nested("shell", "Shell", |m: &M| &m.shell, |m: &mut M| &mut m.shell),
-        "web" => Field::nested("web", "Web", |m: &M| &m.web, |m: &mut M| &mut m.web),
+        "web" => Field::nested(
+            "web",
+            crate::language::text("Web"),
+            |m: &M| &m.web,
+            |m: &mut M| &mut m.web,
+        ),
         "wallpaper" => Field::nested(
             "wallpaper",
-            "Wallpaper",
+            crate::language::text("Wallpaper"),
             |m: &M| &m.wallpaper,
             |m: &mut M| &mut m.wallpaper,
         ),
         "themes" => Field::nested(
             "themes",
-            "Themes",
+            crate::language::text("Themes"),
             |m: &M| &m.themes,
             |m: &mut M| &mut m.themes,
         ),
         "services" => Field::nested(
             "services",
-            "Services",
+            crate::language::text("Services"),
             |m: &M| &m.services,
             |m: &mut M| &mut m.services,
         ),
         "power" => Field::nested("power", "Power", |m: &M| &m.power, |m: &mut M| &mut m.power),
         "sysinfo" => Field::nested(
             "sysinfo",
-            "System info",
+            crate::language::text("System info"),
             |m: &M| &m.sysinfo,
             |m: &mut M| &mut m.sysinfo,
         ),
         "mpris" => Field::nested("mpris", "Media", |m: &M| &m.mpris, |m: &mut M| &mut m.mpris),
         "equalizer" => Field::nested(
             "equalizer",
-            "Equalizer",
+            crate::language::text("Equalizer"),
             |m: &M| &m.equalizer,
             |m: &mut M| &mut m.equalizer,
         ),
-        "mic" => Field::nested("mic", "Microphone", |m: &M| &m.mic, |m: &mut M| &mut m.mic),
+        "mic" => Field::nested(
+            "mic",
+            crate::language::text("Microphone"),
+            |m: &M| &m.mic,
+            |m: &mut M| &mut m.mic,
+        ),
         "calculator" => Field::nested(
             "calculator",
-            "Calculator",
+            crate::language::text("Calculator"),
             |m: &M| &m.calculator,
             |m: &mut M| &mut m.calculator,
         ),
         "clipboard" => Field::nested(
             "clipboard",
-            "Clipboard",
+            crate::language::text("Clipboard"),
             |m: &M| &m.clipboard,
             |m: &mut M| &mut m.clipboard,
         ),
@@ -743,10 +774,15 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.config,
             |m: &mut M| &mut m.config,
         ),
-        "help" => Field::nested("help", "Help", |m: &M| &m.help, |m: &mut M| &mut m.help),
+        "help" => Field::nested(
+            "help",
+            crate::language::text("Help"),
+            |m: &M| &m.help,
+            |m: &mut M| &mut m.help,
+        ),
         "calendar" => Field::nested(
             "calendar",
-            "Calendar",
+            crate::language::text("Calendar"),
             |m: &M| &m.calendar,
             |m: &mut M| &mut m.calendar,
         ),
@@ -808,7 +844,7 @@ fn prefix_field<S: Editable>(lens: super::schema::Lens<S, String>) -> Field<S> {
 
 /// Modules whose only setting is the prefix.
 macro_rules! prefix_only {
-    ($($ty:ty => $title:literal),+ $(,)?) => {
+    ($($ty:ty => $title:expr),+ $(,)?) => {
         $(impl Editable for $ty {
             fn title() -> &'static str {
                 $title
@@ -822,16 +858,16 @@ macro_rules! prefix_only {
 }
 
 prefix_only! {
-    ServicesConfig => "Services",
-    PowerConfig => "Power",
-    SysInfoConfig => "System info",
-    MprisConfig => "Media",
-    EqualizerConfig => "Equalizer",
-    MicConfig => "Microphone",
-    CalculatorConfig => "Calculator",
-    HelpConfig => "Help",
-    WebConfig => "Web",
-    CalendarConfig => "Calendar",
+    ServicesConfig => crate::language::text("Services"),
+    PowerConfig => crate::language::text("Power"),
+    SysInfoConfig => crate::language::text("System info"),
+    MprisConfig => crate::language::text("Media"),
+    EqualizerConfig => crate::language::text("Equalizer"),
+    MicConfig => crate::language::text("Microphone"),
+    CalculatorConfig => crate::language::text("Calculator"),
+    HelpConfig => crate::language::text("Help"),
+    WebConfig => crate::language::text("Web"),
+    CalendarConfig => crate::language::text("Calendar"),
     SnapshotsConfig => "Snapshots",
     PackagesModuleConfig => "Packages",
     KernelModuleConfig => "Kernel",
@@ -882,7 +918,7 @@ impl Editable for AppsConfig {
 
 impl Editable for ClipboardConfig {
     fn title() -> &'static str {
-        "Clipboard"
+        crate::language::text("Clipboard")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -902,7 +938,7 @@ impl Editable for ClipboardConfig {
 
 impl Editable for ThemesConfig {
     fn title() -> &'static str {
-        "Themes"
+        crate::language::text("Themes")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -928,9 +964,13 @@ impl Editable for ShellConfig {
     fn fields() -> Vec<Field<Self>> {
         vec![
             prefix_field(lens!(prefix)),
-            Field::text("terminal", "Terminal", lens!(terminal))
-                .hint(TextHint::Command)
-                .describe("Terminal to run commands in; empty picks one that is installed"),
+            Field::text(
+                "terminal",
+                crate::language::text("Terminal"),
+                lens!(terminal),
+            )
+            .hint(TextHint::Command)
+            .describe("Terminal to run commands in; empty picks one that is installed"),
             Field::number("width", "Window width", lens!(width or 600.0))
                 .range(400.0, 2000.0)
                 .unit("px")
@@ -945,7 +985,7 @@ impl Editable for ShellConfig {
 
 impl Editable for WallpaperConfig {
     fn title() -> &'static str {
-        "Wallpaper"
+        crate::language::text("Wallpaper")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -983,7 +1023,7 @@ impl Editable for WallpaperConfig {
 
 impl Editable for OsdConfig {
     fn title() -> &'static str {
-        "On-screen display"
+        crate::language::text("On-screen display")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -996,13 +1036,13 @@ impl Editable for OsdConfig {
             vec![
                 Field::choice(
                     "position",
-                    "Position",
+                    crate::language::text("Position"),
                     lens!(position),
                     &OsdPosition::ALL,
                     OsdPosition::label,
                 )
                 .describe("Where volume and brightness indicators appear; click an edge of the preview"),
-                opacity_field("Opacity", lens!(opacity or 1.0)),
+                opacity_field(crate::language::text("Opacity"), lens!(opacity or 1.0)),
             ],
         )
         .preview(osd_preview)]
@@ -1011,7 +1051,7 @@ impl Editable for OsdConfig {
 
 impl Editable for NotificationConfig {
     fn title() -> &'static str {
-        "Notifications"
+        crate::language::text("Notifications")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -1032,11 +1072,15 @@ impl Editable for NotificationConfig {
                     )
                     .describe("Corner of the screen where popups appear; click preview to change")
                     .preview(notification_preview),
-                    Field::number("popup_width", "Width", lens!(popup_width as f64))
-                        .range(200.0, 800.0)
-                        .unit("px")
-                        .describe("Width of notification cards")
-                        .preview(notification_preview),
+                    Field::number(
+                        "popup_width",
+                        crate::language::text("Width"),
+                        lens!(popup_width as f64),
+                    )
+                    .range(200.0, 800.0)
+                    .unit("px")
+                    .describe("Width of notification cards")
+                    .preview(notification_preview),
                     Field::number("popup_height", "Stack height", lens!(popup_height as f64))
                         .range(100.0, 1200.0)
                         .unit("px")
@@ -1108,12 +1152,20 @@ impl Editable for NotificationConfig {
             Group::new(
                 "Notification center",
                 vec![
-                    Field::number("center_width", "Width", lens!(center_width as f64))
-                        .range(240.0, 1000.0)
-                        .unit("px"),
-                    Field::number("center_height", "Height", lens!(center_height as f64))
-                        .range(200.0, 1600.0)
-                        .unit("px"),
+                    Field::number(
+                        "center_width",
+                        crate::language::text("Width"),
+                        lens!(center_width as f64),
+                    )
+                    .range(240.0, 1000.0)
+                    .unit("px"),
+                    Field::number(
+                        "center_height",
+                        crate::language::text("Height"),
+                        lens!(center_height as f64),
+                    )
+                    .range(200.0, 1600.0)
+                    .unit("px"),
                 ],
             ),
         ]
@@ -1122,7 +1174,7 @@ impl Editable for NotificationConfig {
 
 impl Editable for ControlCenterConfig {
     fn title() -> &'static str {
-        "Control center"
+        crate::language::text("Control center")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -1157,7 +1209,7 @@ impl Editable for ControlCenterConfig {
 
 impl Editable for DockConfig {
     fn title() -> &'static str {
-        "Dock"
+        crate::language::text("Dock")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -1169,12 +1221,12 @@ impl Editable for DockConfig {
             Group::new(
                 "Position & Style",
                 vec![
-                    Field::toggle("enabled", "Enabled", lens!(enabled))
+                    Field::toggle("enabled", crate::language::text("Enabled"), lens!(enabled))
                         .describe("Show the dock at all; off closes it and frees its reserved space")
                         .preview(dock_preview),
                     Field::choice(
                         "position",
-                        "Position",
+                        crate::language::text("Position"),
                         lens!(position),
                         &BarPosition::ALL,
                         BarPosition::label,
@@ -1183,7 +1235,7 @@ impl Editable for DockConfig {
                     .preview(dock_preview),
                     Field::choice(
                         "style",
-                        "Style",
+                        crate::language::text("Style"),
                         lens!(style),
                         &DockStyle::ALL,
                         DockStyle::label,
@@ -1213,7 +1265,7 @@ impl Editable for DockConfig {
                         .unit("px")
                         .describe("Size of app icons in the dock")
                         .preview(dock_preview),
-                    opacity_field("Opacity", lens!(opacity or 1.0))
+                    opacity_field(crate::language::text("Opacity"), lens!(opacity or 1.0))
                         .preview(dock_preview),
                 ],
             ),
@@ -1261,7 +1313,7 @@ impl Editable for DockConfig {
 
 impl Editable for PanelsConfig {
     fn title() -> &'static str {
-        "Panels"
+        crate::language::text("Panels")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -1272,14 +1324,14 @@ impl Editable for PanelsConfig {
                 lens!(close_on_click_outside),
             )
             .describe("That click is not passed on to what is underneath"),
-            opacity_field("Opacity", lens!(opacity or 1.0)),
+            opacity_field(crate::language::text("Opacity"), lens!(opacity or 1.0)),
         ]
     }
 }
 
 impl Editable for NightLightConfig {
     fn title() -> &'static str {
-        "Night light"
+        crate::language::text("Night light")
     }
 
     fn fields() -> Vec<Field<Self>> {
@@ -1289,9 +1341,9 @@ impl Editable for NightLightConfig {
     fn groups() -> Vec<Group<Self>> {
         vec![
             Group::new(
-                "Color",
+                crate::language::text("Color"),
                 vec![
-                    Field::toggle("enabled", "Enabled", lens!(enabled))
+                    Field::toggle("enabled", crate::language::text("Enabled"), lens!(enabled))
                         .describe("Manual warm tint switch when schedule is Manual"),
                     Field::integer("temperature", "Temperature", lens!(temperature as f64))
                         .range(

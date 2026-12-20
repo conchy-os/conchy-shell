@@ -230,10 +230,11 @@ impl LauncherPage for SnapshotsModule {
             let refresh_ent = entity.clone();
             let actions = ActionPanel::new()
                 .action(
-                    Action::new("Manage", |_, _| Outcome::FocusDetail).icon(IconName::ChevronRight),
+                    Action::new(crate::language::text("Manage"), |_, _| Outcome::FocusDetail)
+                        .icon(IconName::ChevronRight),
                 )
                 .action(
-                    Action::new("Refresh", move |_, cx| {
+                    Action::new(crate::language::text("Refresh"), move |_, cx| {
                         refresh_ent.update(cx, |m, cx| m.reload(cx));
                         Outcome::Stay
                     })
@@ -260,7 +261,7 @@ impl LauncherPage for SnapshotsModule {
         List::new()
             .show_detail(true)
             .placeholder("Filter snapshots…")
-            .section(Section::new("Actions").item(create_item))
+            .section(Section::new(crate::language::text("Actions")).item(create_item))
             .section(
                 Section::new("Root Snapshots")
                     .subtitle(count_tag)

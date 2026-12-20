@@ -62,9 +62,9 @@ impl VpnxView {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Overview => "Overview",
-            Self::Profiles => "Profiles",
-            Self::Rules => "Rules",
+            Self::Overview => crate::language::text("Overview"),
+            Self::Profiles => crate::language::text("Profiles"),
+            Self::Rules => crate::language::text("Rules"),
             Self::Dpi => "DPI",
         }
     }
@@ -237,7 +237,7 @@ impl VpnxModule {
         let is_on = self.data.state.is_on();
         let (vpn_title, vpn_sub, vpn_badge, vpn_color) = match self.data.state {
             VpnxState::Up => (
-                "Disconnect VPN",
+                crate::language::text("Disconnect VPN"),
                 self.data
                     .current_server()
                     .unwrap_or("Active proxy")
@@ -258,7 +258,7 @@ impl VpnxModule {
                 Color::Warning,
             ),
             VpnxState::Error => (
-                "Connect VPN",
+                crate::language::text("Connect VPN"),
                 if self.data.last_error.is_empty() {
                     "Last start failed — press Enter to retry".to_string()
                 } else {
@@ -268,7 +268,7 @@ impl VpnxModule {
                 Color::Error,
             ),
             VpnxState::Down => (
-                "Connect VPN",
+                crate::language::text("Connect VPN"),
                 format!(
                     "{} · {}",
                     self.data.mode.label(),
@@ -297,9 +297,9 @@ impl VpnxModule {
             let service = self.service.clone();
             let toggle_action = Action::new(
                 if is_on {
-                    "Disconnect VPN"
+                    crate::language::text("Disconnect VPN")
                 } else {
-                    "Connect VPN"
+                    crate::language::text("Connect VPN")
                 },
                 move |_, _| {
                     if is_on {
@@ -319,7 +319,7 @@ impl VpnxModule {
                 ))
                 .metadata(Metadata::label("State", vpn_badge).color(vpn_color))
                 .metadata(Metadata::label(
-                    "Server",
+                    crate::language::text("Server"),
                     self.data.current_server().unwrap_or("—").to_string(),
                 ))
                 .metadata(Metadata::label(
@@ -345,7 +345,7 @@ impl VpnxModule {
         if matches_query(
             query,
             &[
-                "Routing Mode",
+                crate::language::text("Routing Mode"),
                 current_routing,
                 "rule",
                 "global",
@@ -387,7 +387,7 @@ impl VpnxModule {
                 .metadata(Metadata::label("Current", routing_mode_label(current_routing)).color(Color::Accent));
 
             items.push(
-                Item::new("vpnx-ctrl-routing", "Routing Mode")
+                Item::new("vpnx-ctrl-routing", crate::language::text("Routing Mode"))
                     .subtitle(format!(
                         "{} · next: {}",
                         routing_mode_label(current_routing),
@@ -412,7 +412,7 @@ impl VpnxModule {
         if matches_query(
             query,
             &[
-                "Transport Mode",
+                crate::language::text("Transport Mode"),
                 self.data.mode.label(),
                 eff_label,
                 "tun",
@@ -456,14 +456,17 @@ impl VpnxModule {
                 );
             }
 
-            let mut item = Item::new("vpnx-ctrl-transport", "Transport Mode")
-                .subtitle(if self.data.can_tun {
-                    format!("{} · active: {eff_label}", self.data.mode.label())
-                } else {
-                    format!("Active: {eff_label} · TUN cap missing")
-                })
-                .icon(IconName::Network)
-                .accessory(Accessory::tag(self.data.mode.label()).color(Color::Info));
+            let mut item = Item::new(
+                "vpnx-ctrl-transport",
+                crate::language::text("Transport Mode"),
+            )
+            .subtitle(if self.data.can_tun {
+                format!("{} · active: {eff_label}", self.data.mode.label())
+            } else {
+                format!("Active: {eff_label} · TUN cap missing")
+            })
+            .icon(IconName::Network)
+            .accessory(Accessory::tag(self.data.mode.label()).color(Color::Info));
 
             if !self.data.can_tun {
                 item = item.accessory(Accessory::tag("No TUN Cap").color(Color::Warning));
@@ -761,7 +764,7 @@ impl VpnxModule {
                 && matches!(self.data.state, VpnxState::Down)
             {
                 list = list.section(Section::new("Get started").items(vec![
-                        Item::new("vpnx-setup", "Add a VPN profile")
+                        Item::new("vpnx-setup", crate::language::text("Add a VPN profile"))
                             .icon(IconName::Plus)
                             .subtitle("Import subscription")
                             .actions(self.attach_global_actions(
@@ -857,7 +860,7 @@ impl VpnxModule {
                 .markdown("## Multi-Profile Pool\n\nMerges proxies from every profile marked In Pool into one unified configuration.")
                 .metadata(Metadata::label("Status", if pool_active { "Active" } else { "Inactive" }).color(if pool_active { Color::Success } else { Color::Muted }))
                 .metadata(Metadata::label("Profiles in Pool", in_pool_count.to_string()))
-                .metadata(Metadata::label("Auto Fastest / Failover", if self.data.auto_fastest { "Enabled" } else { "Disabled" }));
+                .metadata(Metadata::label("Auto Fastest / Failover", if self.data.auto_fastest { crate::language::text("Enabled") } else { crate::language::text("Disabled") }));
 
             target_items.push(
                 item.detail(detail)
@@ -897,7 +900,7 @@ impl VpnxModule {
                     .subtitle("Automatically generate Fastest (URLTest) and Failover proxy groups")
                     .icon(IconName::Zap)
                     .accessory(
-                        Accessory::tag(if self.data.auto_fastest { "On" } else { "Off" }).color(
+                        Accessory::tag(if self.data.auto_fastest { crate::language::text("On") } else { crate::language::text("Off") }).color(
                             if self.data.auto_fastest {
                                 Color::Success
                             } else {
@@ -910,7 +913,7 @@ impl VpnxModule {
                             .markdown("## Auto Fastest & Failover\n\nAdds automatic lowest-latency and fallback groups across your subscription nodes.")
                             .metadata(Metadata::label(
                                 "State",
-                                if self.data.auto_fastest { "Enabled" } else { "Disabled" },
+                                if self.data.auto_fastest { crate::language::text("Enabled") } else { crate::language::text("Disabled") },
                             )),
                     )
                     .actions(self.attach_global_actions(panel, cx)),
@@ -1124,13 +1127,13 @@ impl VpnxModule {
         }
         if !profile_items.is_empty() {
             list = list.section(
-                Section::new("Profiles")
+                Section::new(crate::language::text("Profiles"))
                     .subtitle(profile_items.len().to_string())
                     .items(profile_items),
             );
         }
         if !action_items.is_empty() {
-            list = list.section(Section::new("Actions").items(action_items));
+            list = list.section(Section::new(crate::language::text("Actions")).items(action_items));
         }
 
         list.into()
@@ -1159,9 +1162,9 @@ impl VpnxModule {
                 .icon(IconName::Globe)
                 .accessory(
                     Accessory::tag(if self.data.community_rules {
-                        "Enabled"
+                        crate::language::text("Enabled")
                     } else {
-                        "Disabled"
+                        crate::language::text("Disabled")
                     })
                     .color(if self.data.community_rules {
                         Color::Success
@@ -1174,7 +1177,7 @@ impl VpnxModule {
                         .markdown("## Community Rules (conchy-vpnx-rules)\n\nToggles the built-in community routing rules layer.")
                         .metadata(Metadata::label(
                             "Status",
-                            if self.data.community_rules { "Enabled" } else { "Disabled" },
+                            if self.data.community_rules { crate::language::text("Enabled") } else { crate::language::text("Disabled") },
                         )),
                 )
                 .actions(self.attach_global_actions(
@@ -1353,7 +1356,11 @@ impl VpnxModule {
                     ))
                     .metadata(Metadata::label(
                         "Auth",
-                        if ov.has_token { "Bearer Token" } else { "None" },
+                        if ov.has_token {
+                            "Bearer Token"
+                        } else {
+                            crate::language::text("None")
+                        },
                     ));
 
                 if let Some(err) = ov.error.as_deref().filter(|e| !e.is_empty()) {
@@ -1475,7 +1482,7 @@ impl VpnxModule {
 
             let detail = Detail::new()
                 .markdown("## Zapret2 (nfqws2) DPI Bypass\n\nBypasses ISP deep-packet inspection at the kernel netfilter queue level.")
-                .metadata(Metadata::label("Enabled", if self.data.dpi_enabled { "Yes" } else { "No" }))
+                .metadata(Metadata::label(crate::language::text("Enabled"), if self.data.dpi_enabled { "Yes" } else { "No" }))
                 .metadata(Metadata::label("State", dpi_badge).color(dpi_color))
                 .metadata(Metadata::label("Strategy", strategy_text.clone()));
 
@@ -1671,7 +1678,10 @@ impl LauncherPage for VpnxModule {
         let colors = cx.theme().colors();
 
         let tabs = [
-            (VpnxView::Overview, "Overview".to_string()),
+            (
+                VpnxView::Overview,
+                crate::language::text("Overview").to_string(),
+            ),
             (
                 VpnxView::Profiles,
                 format!("Profiles ({})", self.data.profiles.len()),
@@ -1871,9 +1881,9 @@ pub(crate) fn dpi_status_badge(data: &VpnxData) -> (&'static str, Color) {
         "error" => ("Error", Color::Error),
         _ => {
             if data.dpi_enabled {
-                ("Enabled", Color::Accent)
+                (crate::language::text("Enabled"), Color::Accent)
             } else {
-                ("Off", Color::Muted)
+                (crate::language::text("Off"), Color::Muted)
             }
         }
     }
@@ -1883,7 +1893,7 @@ pub(crate) fn routing_mode_label(mode: &str) -> &'static str {
     match mode.to_ascii_lowercase().as_str() {
         "global" => "Global",
         "direct" => "Direct",
-        _ => "Rule",
+        _ => crate::language::text("Rule"),
     }
 }
 
@@ -1922,7 +1932,7 @@ pub(crate) fn active_target_label(data: &VpnxData) -> String {
                     .configured
                     .then(|| data.subscription.name().to_string())
             })
-            .unwrap_or_else(|| "None".to_string()),
+            .unwrap_or_else(|| crate::language::text("None").to_string()),
     }
 }
 

@@ -43,7 +43,7 @@ impl LauncherPage for HelpModule {
                         .keywords(meta.prefix.clone())
                         .icon(meta.icon)
                         .accessory(Accessory::tag(meta.prefix.clone()))
-                        .action(Action::new("Open", move |_, _| {
+                        .action(Action::new(crate::language::text("Open"), move |_, _| {
                             Outcome::SetQuery(query.clone())
                         }))
                 })),

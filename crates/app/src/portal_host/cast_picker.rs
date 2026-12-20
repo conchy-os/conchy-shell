@@ -468,7 +468,7 @@ impl Render for CastPicker {
             .justify_end()
             .gap(Spacing::Small.pixels())
             .child(
-                Button::new("cast-cancel", "Cancel")
+                Button::new("cast-cancel", crate::language::text("Cancel"))
                     .style(ButtonStyle::Outlined)
                     .on_click(cx.listener(|this, _, _, cx| this.finish(false, cx))),
             )

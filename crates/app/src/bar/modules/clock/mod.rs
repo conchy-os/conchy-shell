@@ -53,7 +53,9 @@ impl Clock {
     }
 
     fn formatted(format: &str) -> String {
-        Local::now().format(format).to_string()
+        Local::now()
+            .format_localized(format, crate::language::locale())
+            .to_string()
     }
 
     /// One entry per non-empty line of the vertical format, falling back to

@@ -100,7 +100,7 @@ impl Render for NotificationCenter {
                         div()
                             .text_size(TextSize::Small.rems())
                             .text_color(theme.colors.text)
-                            .child("Notifications"),
+                            .child(crate::language::text("Notifications")),
                     )
                     .child(
                         div()
@@ -140,7 +140,7 @@ impl Render for NotificationCenter {
                                                 .dispatch(NotificationCommand::DismissAll);
                                         }),
                                     )
-                                    .child("Clear"),
+                                    .child(crate::language::text("Clear")),
                             ),
                     ),
             )

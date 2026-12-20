@@ -249,7 +249,7 @@ impl Render for DockContextMenu {
             let label = if windows > 1 {
                 "Close all windows"
             } else {
-                "Close"
+                crate::language::text("Close")
             };
             menu = menu.child(self.entry(
                 "close",

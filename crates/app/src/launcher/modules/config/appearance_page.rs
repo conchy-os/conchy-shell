@@ -13,17 +13,21 @@ use crate::launcher::page::{LauncherPage, Page};
 impl FontRoleExt for FontRole {
     fn name(self) -> &'static str {
         match self {
-            FontRole::Interface => "Interface font",
-            FontRole::Document => "Document font",
-            FontRole::Monospace => "Monospace font",
+            FontRole::Interface => crate::language::text("Interface font"),
+            FontRole::Document => crate::language::text("Document font"),
+            FontRole::Monospace => crate::language::text("Monospace font"),
         }
     }
 
     fn about(self) -> &'static str {
         match self {
-            FontRole::Interface => "Menus, buttons and window titles in GTK programs",
-            FontRole::Document => "Default typeface for documents",
-            FontRole::Monospace => "Terminals, code and anything that must line up",
+            FontRole::Interface => {
+                crate::language::text("Menus, buttons and window titles in GTK programs")
+            }
+            FontRole::Document => crate::language::text("Default typeface for documents"),
+            FontRole::Monospace => {
+                crate::language::text("Terminals, code and anything that must line up")
+            }
         }
     }
 
@@ -53,7 +57,7 @@ fn font_of(loaded: &Loaded, role: FontRole) -> &Font {
 /// The row of fonts, text size, cursor and icons, with their form beside it.
 pub fn item(model: &Entity<AppearanceModel>, cx: &App) -> Item {
     let subtitle = match &model.read(cx).state {
-        State::Loading => "Reading the current settings…".to_string(),
+        State::Loading => crate::language::text("Reading the current settings…").to_string(),
         State::Failed(_) => "Could not read the appearance settings".to_string(),
         State::Ready(loaded) => format!(
             "{} {} pt • {}× text • {}",
@@ -64,7 +68,7 @@ pub fn item(model: &Entity<AppearanceModel>, cx: &App) -> Item {
         ),
     };
     let model = model.clone();
-    Item::new("appearance", "Appearance")
+    Item::new("appearance", crate::language::text("Appearance"))
         .icon(IconName::Palette)
         .subtitle(subtitle)
         .keywords("appearance fonts font typeface text scale scaling dpi size zoom cursor pointer theme icons icon papirus adwaita")
@@ -76,12 +80,16 @@ fn appearance_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     let m = model.read(cx);
     match &m.state {
         State::Loading => {
-            rows::title(form, "Appearance", "");
-            rows::note(form, "Reading the current settings…", Color::Muted);
+            rows::title(form, crate::language::text("Appearance"), "");
+            rows::note(
+                form,
+                crate::language::text("Reading the current settings…"),
+                Color::Muted,
+            );
             return;
         }
         State::Failed(err) => {
-            rows::title(form, "Appearance", "");
+            rows::title(form, crate::language::text("Appearance"), "");
             rows::note(
                 form,
                 format!("Could not read the settings: {err}"),
@@ -144,7 +152,7 @@ fn font_form(form: &mut Form, model: &Entity<AppearanceModel>, role: FontRole, c
     );
     rows::action(
         form,
-        "Change font…",
+        crate::language::text("Change font…"),
         "",
         {
             let model = model.clone();
@@ -156,7 +164,7 @@ fn font_form(form: &mut Form, model: &Entity<AppearanceModel>, role: FontRole, c
         form,
         Number {
             id: format!("font-size-{}", role.id()).into(),
-            label: "Size",
+            label: crate::language::text("Size"),
             description: "",
             value: font.size,
             min: 6.0,
@@ -181,18 +189,22 @@ fn text_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     rows::title(
         form,
         "Text size & DPI",
-        "Make text bigger or smaller everywhere without touching the screen's scale",
+        crate::language::text(
+            "Make text bigger or smaller everywhere without touching the screen's scale",
+        ),
     );
     let Some(loaded) = m.loaded() else { return };
     let s = &loaded.settings;
 
-    rows::heading(form, "Text");
+    rows::heading(form, crate::language::text("Text"));
     rows::number(
         form,
         Number {
             id: "text-scale".into(),
-            label: "Text scaling",
-            description: "Multiplies every font's size in GTK 4 and libadwaita programs",
+            label: crate::language::text("Text scaling"),
+            description: crate::language::text(
+                "Multiplies every font's size in GTK 4 and libadwaita programs",
+            ),
             value: s.text_scale,
             min: 0.5,
             max: 3.0,
@@ -210,8 +222,10 @@ fn text_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
         form,
         Number {
             id: "font-dpi".into(),
-            label: "Font DPI",
-            description: "Dots per inch fonts are drawn at in GTK 3 and X11 programs",
+            label: crate::language::text("Font DPI"),
+            description: crate::language::text(
+                "Dots per inch fonts are drawn at in GTK 3 and X11 programs",
+            ),
             value: f64::from(s.dpi),
             min: 48.0,
             max: 288.0,
@@ -227,26 +241,36 @@ fn text_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     );
     rows::note(
         form,
-        "Programs that are already open may need a restart to pick the change up.",
+        crate::language::text(
+            "Programs that are already open may need a restart to pick the change up.",
+        ),
         Color::Muted,
     );
 }
 
 fn cursor_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     let m = model.read(cx);
-    rows::title(form, "Cursor", "The mouse pointer's look and size");
+    rows::title(
+        form,
+        crate::language::text("Cursor"),
+        "The mouse pointer's look and size",
+    );
     let Some(loaded) = m.loaded() else { return };
     let s = &loaded.settings;
 
-    rows::heading(form, "Pointer");
+    rows::heading(form, crate::language::text("Pointer"));
     if loaded.cursor_themes.is_empty() {
-        rows::note(form, "No cursor themes were found.", Color::Muted);
+        rows::note(
+            form,
+            crate::language::text("No cursor themes were found."),
+            Color::Muted,
+        );
     } else {
         let themes = loaded.cursor_themes.clone();
         rows::choice(
             form,
             "cursor-theme",
-            "Theme",
+            crate::language::text("Theme"),
             "The set of pointer shapes",
             themes
                 .iter()
@@ -269,8 +293,10 @@ fn cursor_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
         form,
         Number {
             id: "cursor-size".into(),
-            label: "Size",
-            description: "In pixels; 24 is usual, 32 to 48 for high-resolution screens",
+            label: crate::language::text("Size"),
+            description: crate::language::text(
+                "In pixels; 24 is usual, 32 to 48 for high-resolution screens",
+            ),
             value: f64::from(s.cursor_size),
             min: 16.0,
             max: 96.0,
@@ -293,19 +319,29 @@ fn cursor_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
 
 fn icons_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     let m = model.read(cx);
-    rows::title(form, "Icons", "The icon set programs draw their icons from");
+    rows::title(
+        form,
+        crate::language::text("Icons"),
+        crate::language::text("The icon set programs draw their icons from"),
+    );
     let Some(loaded) = m.loaded() else { return };
 
-    rows::heading(form, "Theme");
+    rows::heading(form, crate::language::text("Theme"));
     if loaded.icon_themes.is_empty() {
-        rows::note(form, "No icon themes were found.", Color::Muted);
+        rows::note(
+            form,
+            crate::language::text("No icon themes were found."),
+            Color::Muted,
+        );
     } else {
         let themes = loaded.icon_themes.clone();
         rows::choice(
             form,
             "icon-theme",
-            "Icon theme",
-            "Applies to GTK and Qt programs; the shell's own icons stay as they are",
+            crate::language::text("Icon theme"),
+            crate::language::text(
+                "Applies to GTK and Qt programs; the shell's own icons stay as they are",
+            ),
             themes
                 .iter()
                 .map(|t| SharedString::from(t.clone()))
@@ -342,10 +378,13 @@ impl LauncherPage for FontPicker {
     fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
         let list = List::new()
             .title(self.role.name())
-            .placeholder("Search fonts…");
+            .placeholder(crate::language::text("Search fonts…"));
         let Some(loaded) = self.model.read(cx).loaded() else {
             return list
-                .empty(EmptyView::new("The fonts are not loaded yet").icon(IconName::FileText))
+                .empty(
+                    EmptyView::new(crate::language::text("The fonts are not loaded yet"))
+                        .icon(IconName::FileText),
+                )
                 .into();
         };
         let current = font_of(loaded, self.role).clone();
@@ -353,7 +392,7 @@ impl LauncherPage for FontPicker {
         if fonts.all.is_empty() {
             return list
                 .empty(
-                    EmptyView::new("No fonts found")
+                    EmptyView::new(crate::language::text("No fonts found"))
                         .description("`fc-list` listed nothing; is fontconfig installed?")
                         .icon(IconName::FileText),
                 )
@@ -386,12 +425,20 @@ impl LauncherPage for FontPicker {
                 .iter()
                 .filter(|f| !fonts.monospace.contains(f))
                 .collect();
-            list.section(Section::new("Monospace").items(fonts.monospace.iter().map(&item_of)))
-                .section(Section::new("Other fonts").items(rest.into_iter().map(&item_of)))
-                .into()
+            list.section(
+                Section::new(crate::language::text("Monospace"))
+                    .items(fonts.monospace.iter().map(&item_of)),
+            )
+            .section(
+                Section::new(crate::language::text("Other fonts"))
+                    .items(rest.into_iter().map(&item_of)),
+            )
+            .into()
         } else {
-            list.section(Section::new("Fonts").items(fonts.all.iter().map(&item_of)))
-                .into()
+            list.section(
+                Section::new(crate::language::text("Fonts")).items(fonts.all.iter().map(&item_of)),
+            )
+            .into()
         }
     }
 }

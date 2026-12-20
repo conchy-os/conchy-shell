@@ -44,7 +44,10 @@ pub fn render_bluetooth_section(cx: &App) -> impl IntoElement {
     )
     .when(discovering, |el| el.child(list::hint("Scanning...", cx)))
     .when(devices.is_empty(), |el| {
-        el.child(list::empty_state("No paired devices", cx))
+        el.child(list::empty_state(
+            crate::language::text("No paired devices"),
+            cx,
+        ))
     })
     .when(!devices.is_empty(), |el| {
         el.child(list::list("bluetooth-devices-list", cx).children(
@@ -126,7 +129,7 @@ fn render_device_item(
                 format!("bt-paired-{index}"),
                 IconName::Check,
                 status_success,
-                "Paired",
+                crate::language::text("Paired"),
             ))
         })
         // Battery level (if available)
@@ -156,7 +159,7 @@ fn render_device_item(
                             "pair",
                             IconName::Plus,
                             text_muted,
-                            "Pair",
+                            crate::language::text("Pair"),
                             BluetoothCommand::PairDevice,
                         ))
                     })
@@ -165,7 +168,7 @@ fn render_device_item(
                             "connect",
                             IconName::ChevronRight,
                             text_muted,
-                            "Connect",
+                            crate::language::text("Connect"),
                             BluetoothCommand::ConnectDevice,
                         ))
                     })
@@ -174,7 +177,7 @@ fn render_device_item(
                             "disconnect",
                             IconName::Close,
                             status_success,
-                            "Disconnect",
+                            crate::language::text("Disconnect"),
                             BluetoothCommand::DisconnectDevice,
                         ))
                     })
@@ -183,7 +186,7 @@ fn render_device_item(
                             "remove",
                             IconName::Trash,
                             text_muted,
-                            "Remove device",
+                            crate::language::text("Remove device"),
                             BluetoothCommand::RemoveDevice,
                         ))
                     }),
@@ -274,10 +277,10 @@ fn get_device_icon(device: &BluetoothDevice) -> IconName {
 fn get_device_icon_tooltip(device: &BluetoothDevice) -> String {
     let type_name = match device.device_type {
         services::BluetoothDeviceType::AudioHeadset
-        | services::BluetoothDeviceType::AudioHeadphones => "Headphones",
-        services::BluetoothDeviceType::AudioSpeaker => "Speaker",
-        services::BluetoothDeviceType::Keyboard => "Keyboard",
-        services::BluetoothDeviceType::Mouse => "Mouse",
+        | services::BluetoothDeviceType::AudioHeadphones => crate::language::text("Headphones"),
+        services::BluetoothDeviceType::AudioSpeaker => crate::language::text("Speaker"),
+        services::BluetoothDeviceType::Keyboard => crate::language::text("Keyboard"),
+        services::BluetoothDeviceType::Mouse => crate::language::text("Mouse"),
         services::BluetoothDeviceType::Gamepad => "Gamepad",
         services::BluetoothDeviceType::Phone => "Phone",
         services::BluetoothDeviceType::Computer => "Computer",
@@ -289,13 +292,13 @@ fn get_device_icon_tooltip(device: &BluetoothDevice) -> String {
                 || name_lower.contains("major")
                 || name_lower.contains("marshall")
             {
-                "Headphones"
+                crate::language::text("Headphones")
             } else if name_lower.contains("mouse") {
-                "Mouse"
+                crate::language::text("Mouse")
             } else if name_lower.contains("keyboard") {
-                "Keyboard"
+                crate::language::text("Keyboard")
             } else if name_lower.contains("speaker") || name_lower.contains("soundbar") {
-                "Speaker"
+                crate::language::text("Speaker")
             } else if name_lower.contains("phone")
                 || name_lower.contains("iphone")
                 || name_lower.contains("android")
@@ -306,7 +309,7 @@ fn get_device_icon_tooltip(device: &BluetoothDevice) -> String {
             } else if name_lower.contains("controller") || name_lower.contains("gamepad") {
                 "Gamepad"
             } else {
-                "Bluetooth Device"
+                crate::language::text("Bluetooth Device")
             }
         }
     };

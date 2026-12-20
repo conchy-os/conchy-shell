@@ -31,8 +31,10 @@ use crate::state::{AppState, watch};
 
 /// What Enter does on a row of the list: the keyboard goes into its form.
 pub fn edit() -> ActionPanel {
-    ActionPanel::new()
-        .action(Action::new("Edit", |_, _| Outcome::FocusDetail).icon(IconName::ChevronRight))
+    ActionPanel::new().action(
+        Action::new(crate::language::text("Edit"), |_, _| Outcome::FocusDetail)
+            .icon(IconName::ChevronRight),
+    )
 }
 
 pub struct System {
@@ -40,6 +42,7 @@ pub struct System {
     appearance: Entity<AppearanceModel>,
     displays: Entity<DisplayModel>,
     autostart: Entity<AutostartPage>,
+    language: Entity<super::language_page::LanguagePage>,
     session_restore: Entity<SessionRestorePage>,
     default_apps: Entity<DefaultAppsPage>,
     files: Entity<FilesPage>,
@@ -57,6 +60,8 @@ impl System {
         cx.observe(&displays, |_, _, cx| cx.notify()).detach();
         let autostart = cx.new(AutostartPage::new);
         cx.observe(&autostart, |_, _, cx| cx.notify()).detach();
+        let language = cx.new(super::language_page::LanguagePage::new);
+        cx.observe(&language, |_, _, cx| cx.notify()).detach();
         let session_restore = cx.new(SessionRestorePage::new);
         cx.observe(&session_restore, |_, _, cx| cx.notify())
             .detach();
@@ -79,6 +84,7 @@ impl System {
             appearance,
             displays,
             autostart,
+            language,
             session_restore,
             default_apps,
             files,
@@ -99,6 +105,7 @@ impl System {
             bluetooth_page::item(),
             sound_page::item(),
             mouse_page::item(&self.input, cx),
+            super::language_page::item(&self.language),
             keyboard_page::item(&self.input, cx),
             displays_page::item(&self.displays, cx),
             default_apps_page::item(&self.default_apps),

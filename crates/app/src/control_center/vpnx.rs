@@ -147,7 +147,7 @@ impl VpnxSection {
                             "vpnx-primary-group-test",
                             IconName::Gauge,
                             theme.colors.text_muted,
-                            "Test latency",
+                            crate::language::text("Test latency"),
                             test,
                             cx,
                         ))
@@ -222,7 +222,7 @@ impl Render for VpnxSection {
                             .size(IconSize::XSmall)
                             .color(Color::Muted),
                     )
-                    .child("Manage"),
+                    .child(crate::language::text("Manage")),
             )
         };
 
@@ -276,7 +276,7 @@ fn active_target_label(data: &VpnxData) -> Option<String> {
 fn status_summary_line(data: &VpnxData) -> String {
     match data.state {
         VpnxState::Up => {
-            let mut parts = vec!["Connected".to_string()];
+            let mut parts = vec![crate::language::text("Connected").to_string()];
             if let Some(target) = active_target_label(data) {
                 parts.push(target);
             }
@@ -296,7 +296,7 @@ fn status_summary_line(data: &VpnxData) -> String {
         }
         VpnxState::Down => match active_target_label(data) {
             Some(target) => format!("Off · {target}"),
-            None => "Off".to_string(),
+            None => crate::language::text("Off").to_string(),
         },
     }
 }
@@ -579,7 +579,7 @@ fn render_dpi_row(
         "starting" => ("Starting…", theme.colors.status.warning),
         "tuning" => ("Tuning…", theme.colors.status.warning),
         "error" => ("Error", theme.colors.status.error),
-        _ => ("Off", theme.colors.text_muted),
+        _ => (crate::language::text("Off"), theme.colors.text_muted),
     };
 
     let enabled = data.dpi_enabled;
@@ -652,7 +652,11 @@ fn render_dpi_row(
                 })
                 .child(toggle_pill(
                     "vpnx-dpi-toggle",
-                    if enabled { "On" } else { "Off" },
+                    if enabled {
+                        crate::language::text("On")
+                    } else {
+                        crate::language::text("Off")
+                    },
                     enabled,
                     toggling,
                     "Enable or disable Zapret2 DPI bypass",

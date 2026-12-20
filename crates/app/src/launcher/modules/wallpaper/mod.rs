@@ -388,13 +388,20 @@ impl LauncherPage for WallpaperModule {
                         mtime: entry.mtime,
                     })
                     .action(
-                        Action::listener("Set Wallpaper", cx, move |this, _, cx| {
-                            this.apply(path.clone(), name.clone(), cx);
-                            Outcome::Stay
-                        })
+                        Action::listener(
+                            crate::language::text("Set Wallpaper"),
+                            cx,
+                            move |this, _, cx| {
+                                this.apply(path.clone(), name.clone(), cx);
+                                Outcome::Stay
+                            },
+                        )
                         .icon(IconName::Image),
                     )
-                    .action(Action::open(location.clone()).title("Open in Viewer"))
+                    .action(
+                        Action::open(location.clone())
+                            .title(crate::language::text("Open in Viewer")),
+                    )
                     .action(
                         Action::copy(location)
                             .title("Copy Path")
@@ -417,7 +424,10 @@ impl LauncherPage for WallpaperModule {
             .global::<GeneratedTheme>()
             .state
         {
-            Generation::Idle => ("Apply a wallpaper to generate one".into(), Color::Muted),
+            Generation::Idle => (
+                crate::language::text("Apply a wallpaper to generate one").into(),
+                Color::Muted,
+            ),
             Generation::Running(name) => (format!("Generating from {name}…").into(), Color::Muted),
             Generation::Ready(name, _) => (format!("From {name}").into(), Color::Muted),
             Generation::Failed(err) => (err.clone(), Color::Error),
@@ -475,7 +485,10 @@ impl LauncherPage for WallpaperModule {
                                 .flex()
                                 .flex_col()
                                 .min_w(px(0.))
-                                .child(Label::new("Theme from wallpaper").size(TextSize::Small))
+                                .child(
+                                    Label::new(crate::language::text("Theme from wallpaper"))
+                                        .size(TextSize::Small),
+                                )
                                 .child(
                                     Label::new(status)
                                         .size(TextSize::XSmall)
