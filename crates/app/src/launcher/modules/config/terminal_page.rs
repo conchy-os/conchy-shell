@@ -102,8 +102,11 @@ fn write_starship_toml_atomic(path: &Path, preset: PromptPreset) -> anyhow::Resu
         .and_then(|n| n.to_str())
         .unwrap_or("starship.toml");
     let tmp = parent.join(format!(".{file_name}.{}.tmp", std::process::id()));
-    fs::write(&tmp, render_starship_toml(preset))
-        .with_context(|| format!("Failed to write temp file: {}", tmp.display()))?;
+    fs::write(
+        &tmp,
+        crate::config::ansi_prompt(render_starship_toml(preset)),
+    )
+    .with_context(|| format!("Failed to write temp file: {}", tmp.display()))?;
     fs::rename(&tmp, path)
         .with_context(|| format!("Failed to move {} over {}", tmp.display(), path.display()))?;
     Ok(())

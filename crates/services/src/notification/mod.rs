@@ -217,7 +217,7 @@ impl NotificationSubscriber {
         self.post_local_actions(slot, summary, body, Vec::new());
     }
 
-    /// Post a persistent local notification with interactive action buttons (`(key, label)`).
+    /// Post a local notification with interactive action buttons (`(key, label)`).
     pub fn post_local_actions(
         &self,
         slot: LocalSlot,
@@ -226,19 +226,29 @@ impl NotificationSubscriber {
         actions: Vec<(String, String)>,
     ) {
         let id = slot.id();
+        let timestamp_ms = now_ms();
+        let timeout_ms = if slot == LocalSlot::UpdatesAvailable {
+            7000
+        } else {
+            0
+        };
         let notification = Notification {
             id,
             app_name: "Conchy Shell".to_string(),
             summary,
             body,
-            urgency: if matches!(slot, LocalSlot::SessionRestorePrompt) {
+            urgency: if matches!(
+                slot,
+                LocalSlot::SessionRestorePrompt | LocalSlot::UpdatesAvailable
+            ) {
                 1
             } else {
                 2
             },
-            timeout_ms: 0,
+            timeout_ms,
             actions,
-            timestamp_ms: Utc::now().timestamp_millis(),
+            timestamp_ms,
+            expires_at_ms: (timeout_ms > 0).then_some(timestamp_ms + i64::from(timeout_ms)),
             ..Notification::default()
         };
 
@@ -249,6 +259,34 @@ impl NotificationSubscriber {
         // Do-not-disturb still applies: it lands in the center, unread.
         if !data.dnd {
             data.popup_ids.insert(0, id);
+        }
+        if timeout_ms > 0 && !data.dnd {
+            let state = self.data.clone();
+            let mut held = self.popups_held.subscribe();
+            tokio::spawn(async move {
+                while let Some(at) = popup_deadline(&state, id) {
+                    let delay = at - now_ms();
+                    if delay > 0 {
+                        tokio::time::sleep(Duration::from_millis(delay as u64)).await;
+                    } else if *held.borrow() {
+                        if held.wait_for(|h| !h).await.is_err() {
+                            break;
+                        }
+                    } else {
+                        let mut current = state.lock_mut();
+                        // A replacement may have arrived while this task slept.
+                        if current.popups_held_since_ms.is_none()
+                            && current
+                                .notifications
+                                .iter()
+                                .any(|n| n.id == id && n.expires_at_ms == Some(at))
+                        {
+                            current.popup_ids.retain(|other| *other != id);
+                        }
+                        break;
+                    }
+                }
+            });
         }
         data.recompute_unread();
     }
@@ -1196,6 +1234,21 @@ mod tests {
             (LocalSlot::SnapshotBoot, "rollback".into())
         );
         assert!(notifications.get().notifications.is_empty());
+    }
+
+    #[tokio::test]
+    async fn update_banner_expires_but_keeps_actions_in_history() {
+        let n = NotificationSubscriber::new();
+        n.post_local_actions(
+            LocalSlot::UpdatesAvailable,
+            "updates".into(),
+            String::new(),
+            vec![("open-upd".into(), "Open".into())],
+        );
+        assert_eq!(n.latest_popup().unwrap().timeout_ms, 7000);
+        tokio::time::sleep(Duration::from_millis(7200)).await;
+        assert!(n.latest_popup().is_none());
+        assert_eq!(n.data.lock_ref().notifications[0].actions[0].0, "open-upd");
     }
 
     #[test]
