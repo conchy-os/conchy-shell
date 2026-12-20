@@ -79,14 +79,14 @@ pub fn chain_config(output: &str, settings: &Settings) -> String {
     );
     let mut links = String::new();
     let mut previous = "preamp".to_string();
-    for band in 0..BAND_COUNT {
+    for (band, gain) in settings.curve.gains.iter().enumerate().take(BAND_COUNT) {
         let name = format!("band_{band}");
         nodes.push_str(&format!(
             "          {{ type = builtin name = {name} label = {} control = {{ Freq = {:.2} Q = {:.2} Gain = {:.1} }} }}\n",
             dsp::shape(band).label(),
             dsp::FREQUENCIES[band],
             dsp::q(band),
-            settings.curve.gains[band],
+            gain,
         ));
         links.push_str(&format!(
             "          {{ output = \"{previous}:Out\" input = \"{name}:In\" }}\n"
