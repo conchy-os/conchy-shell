@@ -14,14 +14,14 @@ fn fragments(theme: &Theme) -> [(&'static str, String); 2] {
     let p = theme.palette;
     let accent = hex(theme.colors.accent);
     let muted = hex(p.base02);
-    let bg = hex(theme.colors.background);
+    let bg = hex(p.base02);
     let fg = hex(theme.colors.text);
     let frame = format!(
         "layout {{\n    focus-ring {{\n        active-color \"{accent}\"\n        inactive-color \"{muted}\"\n    }}\n}}\n"
     );
     let selection = hex(p.base03);
     let mut terminal = format!(
-        "background = {bg}\nbackground-opacity = 0.94\nforeground = {fg}\ncursor-color = {accent}\ncursor-text = {bg}\nselection-background = {selection}\nselection-foreground = {fg}\n"
+        "background = {bg}\nbackground-opacity = 0.46\nforeground = {fg}\ncursor-color = {accent}\ncursor-text = {bg}\nselection-background = {selection}\nselection-foreground = {fg}\n"
     );
     // Some generated Base16 slots are dark containers. Keep ANSI text legible
     // while retaining distinct error, success and warning hues.
@@ -62,7 +62,7 @@ fn fragments(theme: &Theme) -> [(&'static str, String); 2] {
 
 // Use terminal colors so the prompt follows reloads without rewriting it
 // on every wallpaper change.
-pub(crate) fn ansi_prompt(text: &str) -> String {
+fn legacy_ansi_prompt(text: &str) -> String {
     text.replace("#111318", "black")
         .replace("#56d4dd", "blue")
         .replace("#6bc46d", "green")
@@ -71,16 +71,26 @@ pub(crate) fn ansi_prompt(text: &str) -> String {
         .replace("#e6edf3", "white")
 }
 
+pub(crate) fn ansi_prompt(text: &str) -> String {
+    legacy_ansi_prompt(text)
+        .replace(
+            "[](fg:black)[  $time ](fg:white bg:black)[](fg:black)",
+            "[ $time](fg:white)",
+        )
+        .replace("[$user]($style)@", "[$user](fg:white)@")
+        .replace("[$hostname]($style) ", "[$hostname](fg:blue) ")
+}
+
 fn migrate_prompt(home: &std::path::Path) -> anyhow::Result<()> {
     let path = home.join("starship.toml");
     if path.is_symlink() || !path.is_file() {
         return Ok(());
     }
     let text = std::fs::read_to_string(&path)?;
-    if conchy_config::PromptPreset::ALL
-        .into_iter()
-        .any(|preset| conchy_config::render_starship_toml(preset) == text)
-    {
+    if conchy_config::PromptPreset::ALL.into_iter().any(|preset| {
+        let stock = conchy_config::render_starship_toml(preset);
+        stock == text || legacy_ansi_prompt(stock) == text
+    }) {
         let next = ansi_prompt(&text);
         if next != text {
             write_atomic(&path, &next)?;
@@ -136,6 +146,18 @@ pub(crate) fn sync(theme: &Theme) {
     {
         tracing::warn!("Failed to update Starship colors: {err:#}");
     }
+    if let Some(home) = dir.parent() {
+        let config = home.join("herdr/config.toml");
+        if !config.is_symlink()
+            && std::fs::read_to_string(&config).is_ok_and(|s| s.trim() == "onboarding = false")
+            && let Err(err) = write_atomic(
+                &config,
+                "onboarding = false\n\n[theme]\nname = \"terminal\"\n",
+            )
+        {
+            tracing::warn!("Failed to update Herdr colors: {err:#}");
+        }
+    }
     for (name, text) in fragments(theme) {
         let path = dir.join(name);
         if std::fs::read_to_string(&path).ok().as_ref() != Some(&text) {
@@ -154,12 +176,23 @@ pub(crate) fn sync(theme: &Theme) {
 mod tests {
     use super::*;
     #[test]
+    fn prompt_clock_has_no_opaque_caps() {
+        for preset in conchy_config::PromptPreset::ALL {
+            let text = conchy_config::render_starship_toml(preset);
+            let prompt = ansi_prompt(text);
+            assert_eq!(prompt, ansi_prompt(&legacy_ansi_prompt(text)));
+            assert!(!prompt.contains("$time ](fg:white bg:black)"));
+        }
+    }
+
+    #[test]
     fn one_accent_drives_frame_and_terminal() {
         let mut theme = Theme::default();
         theme.colors.accent = gpui::rgb(0x9abcde).into();
         let [(_, frame), (_, terminal)] = fragments(&theme);
         assert!(frame.contains("active-color \"#9abcde\""));
         assert!(terminal.contains("cursor-color = #9abcde\n"));
+        assert!(terminal.contains("background-opacity = 0.46\n"));
         assert_eq!(terminal.matches("palette = ").count(), 16);
         assert!(terminal.contains("palette = 4=#9abcde\n"));
     }

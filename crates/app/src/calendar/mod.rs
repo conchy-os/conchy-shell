@@ -7,7 +7,6 @@ use gpui::{
     App, Context, DisplayId, FocusHandle, Focusable, FontWeight, IntoElement, MouseButton, Pixels,
     Point, Render, Window, div, layer_shell::Anchor, prelude::*, px,
 };
-use ui::patterns::PanelSurface;
 use ui::{ActiveTheme, Color, Icon, IconName, IconSize, Radius, Spacing, TextSize};
 
 use crate::config::Config;
@@ -407,10 +406,9 @@ impl Render for CalendarPanel {
                 }))
         });
 
-        let month_card = div()
+        let body = div()
             .id("calendar-month-card")
             .w_full()
-            .panel_card(cx)
             .p(Spacing::Medium.pixels())
             .flex()
             .flex_col()
@@ -431,10 +429,7 @@ impl Render for CalendarPanel {
             .child(weekdays_header)
             .child(div().flex().flex_col().gap(px(3.)).children(day_rows));
 
-        let body = month_card;
-
         if embedded {
-            // The launcher already is the surface: the cards sit straight in it.
             return div()
                 .id("calendar-embedded")
                 .w_full()
