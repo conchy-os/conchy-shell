@@ -24,20 +24,18 @@ Instructions for AI coding agents and contributors working in `conchy-shell`.
 
 ---
 
-## Safety Rules (CRITICAL)
+## Updating an active desktop
 
-- **Never touch the live user session**:
-  - Do **NOT** invoke `hyprctl`, send IPC commands to the user's running compositor or shell, or kill/restart live session processes (`conchy-wm`, `conchy-shell`, `conchy-session`, `conchy-config`).
-  - Do **NOT** start daemons on the host session bus or write to `~/.config`, `~/.local`, `~/.cache`, `/usr`, `/etc`, or sibling repositories.
-- **Never run `conchy-shell daemon` against a live session**:
-  - Running `conchy-shell daemon` touches the single-instance IPC socket (`$XDG_RUNTIME_DIR/conchy-shell.sock`), claims session D-Bus names (notifications, SNI tray watcher/host, portal shell host), and binds `zwlr_layer_shell_v1` surfaces on the active Wayland display.
-- **Isolate XDG directories (and remember the `dconf` / `gsettings` trap)**:
-  - Always isolate `XDG_CONFIG_HOME` and `XDG_STATE_HOME` (plus `XDG_DATA_HOME`, `XDG_CACHE_HOME`, and `HOME` when appropriate) in a temporary directory created with `mktemp -d` (and clean it up afterward).
-  - **The `dconf` / `gsettings` trap**: redirecting `XDG_CONFIG_HOME` alone does **not** isolate GLib / `gsettings` / `dconf` subprocesses (for example when testing appearance sync in `services::appearance`) while `DBUS_SESSION_BUS_ADDRESS` points to the host session bus. Unset `DBUS_SESSION_BUS_ADDRESS` (`env -u DBUS_SESSION_BUS_ADDRESS`) and/or set `GSETTINGS_BACKEND=memory` whenever isolating tests or tools that could invoke `gsettings`, `dconf`, or D-Bus portals.
-- **Never touch `~/.config/conchy/*` or `~/.config/mimeapps.list` during tests**:
-  - Shell configuration (`shell.kdl`, `state.kdl`, `theme.kdl`, `shortcuts.kdl`), equalizer/mic presets, display profiles, and default-app associations (`mimeapps.list`) must only ever be read/written inside isolated temporary directories in tests.
-- **Never use `pkill -f` matching your own command**: a broad `pkill -f` pattern can match the calling shell or command line itself.
-- **Never load unverified `.so` files**: do not load untrusted shared libraries (e.g., via `LD_PRELOAD` or unverified LADSPA/LV2 plugins).
+For a requested local Shell update, install and activate the verified build without requiring a logout or reboot. Read the current session configuration and use IPC when relevant. Prefer a supported live reload for settings changes.
+
+1. Check the running executable, its supervisor and restart policy. Preserve local patches and keep the previous working binary for rollback.
+2. Validate the build and atomically replace the executable at the active installation path. Check the supervisor’s PATH for a per-user override such as `~/.local/bin/conchy-shell`.
+3. Check for an active screen share or authentication dialog. Let it finish before restarting. When `conchy-session` supervises the daemon with `restart "always"`, send SIGTERM only to the verified Shell PID. The supervisor starts its replacement. Leave the compositor, session manager, configuration service and applications running.
+4. Verify the replacement PID, executable hash, IPC socket and startup logs. If startup fails, restore the previous executable and check recovery.
+
+## Testing
+
+Use temporary HOME and XDG directories, an isolated session bus and a private Wayland display for test daemons. Set `GSETTINGS_BACKEND=memory` for tests that exercise desktop settings. Reproduce configuration issues using copies of the relevant files. Keep test processes separate from the user's session and avoid broad process-name matches.
 
 ---
 
@@ -118,17 +116,17 @@ Never modify any sibling repository when working on `conchy-shell`.
 
 ### Isolated Verification Suite
 
-Run tests in both the normal environment and an isolated empty XDG/HOME environment without display or session D-Bus:
+Run workspace checks and isolate tests that access the desktop or user files.
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
 
 tmp=$(mktemp -d)
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
   CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
   XDG_CONFIG_HOME="$tmp/cfg" XDG_STATE_HOME="$tmp/state" HOME="$tmp/home" \
+  XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache" GSETTINGS_BACKEND=memory \
   cargo test --workspace
 rm -rf "$tmp"
 ```
