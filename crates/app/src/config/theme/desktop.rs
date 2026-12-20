@@ -4,7 +4,7 @@ use crate::config::{config_dir, write_atomic};
 use gpui::{Hsla, Rgba};
 use ui::Theme;
 
-fn hex(color: Hsla) -> String {
+pub(super) fn hex(color: Hsla) -> String {
     let c = Rgba::from(color);
     let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.).round() as u8);
     format!("#{r:02x}{g:02x}{b:02x}")
@@ -28,6 +28,11 @@ fn fragments(theme: &Theme) -> [(&'static str, String); 2] {
 
 pub(crate) fn sync(theme: &Theme) {
     let Ok(dir) = config_dir() else { return };
+    if let Some(home) = dir.parent()
+        && let Err(err) = super::zed::sync(home, theme)
+    {
+        tracing::warn!("Failed to publish Zed theme: {err:#}");
+    }
     for (name, text) in fragments(theme) {
         let path = dir.join(name);
         if std::fs::read_to_string(&path).ok().as_ref() != Some(&text)

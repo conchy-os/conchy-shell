@@ -147,9 +147,9 @@ impl Tray {
         Some(image)
     }
 
-    /// Handle left-clicking on a tray item.
-    /// Opens menu panel if the item has a menu, otherwise calls Activate.
-    fn on_item_click(&self, item: &TrayItem, at: Point<Pixels>, window: &Window, cx: &mut App) {
+    /// Render exported DBusMenu trees locally. Qt and Electron clients may
+    /// ignore ContextMenu or treat it as an ordinary activation on Wayland.
+    fn show_menu(&self, item: &TrayItem, at: Point<Pixels>, window: &Window, cx: &mut App) {
         if let Some(menu) = item.menu.clone() {
             let panel_id = format!("systray-{}", item.name);
             let subscriber = self.subscriber.clone();
@@ -179,16 +179,10 @@ impl Tray {
                 TrayMenuPanel::new(menu, item_name, subscriber, cx)
             });
         } else {
-            // No menu — activate the item directly (e.g. show window)
-            self.subscriber.dispatch(TrayCommand::Activate {
+            self.subscriber.dispatch(TrayCommand::ContextMenu {
                 item_name: item.name.clone(),
             });
         }
-    }
-
-    /// Queue a tray command.
-    fn dispatch_command(&self, command: TrayCommand) {
-        self.subscriber.dispatch(command);
     }
 
     fn render_tray_item(
@@ -198,7 +192,7 @@ impl Tray {
         item_size: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let aux_item_name = item.name.clone();
+        let aux_item = item.clone();
 
         let pixmap = match &item.icon {
             Some(TrayIcon::Pixmap {
@@ -234,21 +228,22 @@ impl Tray {
         .width(px(item_size))
         .padding(px(0.0), padding_y)
         .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-            this.on_item_click(&item, event.position(), window, cx);
-        }))
-        .on_aux_click(cx.listener(move |this, event: &ClickEvent, _window, _cx| {
-            let command = if event.is_middle_click() {
-                TrayCommand::SecondaryActivate {
-                    item_name: aux_item_name.clone(),
-                }
-            } else if event.is_right_click() {
-                TrayCommand::ContextMenu {
-                    item_name: aux_item_name.clone(),
-                }
+            if item.item_is_menu {
+                this.show_menu(&item, event.position(), window, cx);
             } else {
-                return;
-            };
-            this.dispatch_command(command);
+                this.subscriber.dispatch(TrayCommand::Activate {
+                    item_name: item.name.clone(),
+                });
+            }
+        }))
+        .on_aux_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if event.is_right_click() {
+                this.show_menu(&aux_item, event.position(), window, cx);
+            } else if event.is_middle_click() {
+                this.subscriber.dispatch(TrayCommand::SecondaryActivate {
+                    item_name: aux_item.name.clone(),
+                });
+            }
         }))
         .child(icon_element)
         .into_any_element()
@@ -543,7 +538,10 @@ impl Render for TrayMenuPanel {
                     .overflow_y_scroll()
                     .child(
                         List::new()
-                            .empty_message("This item has no menu")
+                            .empty_message(crate::language::tr(
+                                "No menu items",
+                                "Нет доступных действий",
+                            ))
                             .children(menu_items),
                     ),
             )
