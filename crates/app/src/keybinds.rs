@@ -32,6 +32,8 @@ actions!(
     ]
 );
 
+// GPUI binding identifier, independent of the localized launcher title.
+pub(crate) const LAUNCHER_KEY_CONTEXT: &str = "Launcher";
 const LAUNCHER_CONTEXT: &str = "Launcher && !WifiPassword";
 
 pub fn register(cx: &mut App) {
@@ -123,7 +125,7 @@ mod tests {
 
     #[test]
     fn launcher_keys_are_disabled_when_wifi_password_is_focused() {
-        let launcher = KeyContext::parse("Launcher").unwrap();
+        let launcher = KeyContext::parse(LAUNCHER_KEY_CONTEXT).unwrap();
         let password = KeyContext::parse("WifiPassword").unwrap();
         let predicate = KeyBindingContextPredicate::parse(LAUNCHER_CONTEXT).unwrap();
         assert!(
