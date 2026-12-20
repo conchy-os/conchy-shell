@@ -55,6 +55,8 @@ pub struct Bind {
 /// A property value. Only what binds use.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Prop {
+    /// An explicit null hides a shortcut from the hotkey overlay.
+    Null,
     Bool(bool),
     Int(i64),
     Text(String),
@@ -63,6 +65,7 @@ pub enum Prop {
 impl Prop {
     fn to_kdl(&self) -> KdlValue {
         match self {
+            Prop::Null => KdlValue::Null,
             Prop::Bool(b) => KdlValue::Bool(*b),
             Prop::Int(i) => KdlValue::Base10(*i),
             Prop::Text(s) => KdlValue::String(s.clone()),
@@ -71,6 +74,7 @@ impl Prop {
 
     fn from_kdl(value: &KdlValue) -> Option<Self> {
         match value {
+            KdlValue::Null => Some(Prop::Null),
             KdlValue::Bool(b) => Some(Prop::Bool(*b)),
             KdlValue::Base10(i) | KdlValue::Base2(i) | KdlValue::Base8(i) | KdlValue::Base16(i) => {
                 Some(Prop::Int(*i))
@@ -602,6 +606,26 @@ binds {
         );
         assert_eq!(shortcuts.binds[1].prop("repeat"), Some(&Prop::Bool(false)));
         assert_eq!(shortcuts.binds[2].action, "focus-workspace 1");
+    }
+
+    #[test]
+    fn hidden_overlay_titles_survive_edits_to_other_shortcuts() {
+        let (_dir, store) = store_with(
+            r#"
+binds {
+    Super+Alt+S allow-when-locked=true hotkey-overlay-title=null { spawn "orca"; }
+    Mod+Q { close-window; }
+}
+"#,
+        );
+        let mut shortcuts = store.load().unwrap();
+        assert_eq!(
+            shortcuts.binds[0].prop("hotkey-overlay-title"),
+            Some(&Prop::Null)
+        );
+        shortcuts.remove("Mod+Q");
+        store.save(&shortcuts).unwrap();
+        assert_eq!(store.load().unwrap().binds, shortcuts.binds);
     }
 
     #[test]
