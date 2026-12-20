@@ -66,7 +66,7 @@ fn actions(app: &Application) -> ActionPanel {
     let shown = app.clone();
     ActionPanel::new()
         .action(
-            Action::new("Open", move |_, cx| {
+            Action::new(crate::language::text("Open"), move |_, cx| {
                 launch.launch(&cx.config().launcher.modules.shell.terminal);
                 Outcome::Close
             })
@@ -105,7 +105,7 @@ fn detail(app: &Application) -> Detail {
         ))
         .actions(
             ActionPanel::new()
-                .action(Action::new("Open", move |_, cx| {
+                .action(Action::new(crate::language::text("Open"), move |_, cx| {
                     launch.launch(&cx.config().launcher.modules.shell.terminal);
                     Outcome::Close
                 }))

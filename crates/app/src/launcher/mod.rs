@@ -908,14 +908,14 @@ impl Launcher {
 
     fn footer_right(&self) -> Vec<(SharedString, SharedString)> {
         let back: SharedString = if self.stack.is_empty() && self.detail_focus.is_none() {
-            "Close".into()
+            crate::language::text("Close").into()
         } else {
-            "Back".into()
+            crate::language::text("Back").into()
         };
         if self.menu.is_some() {
             return vec![
                 ("Run".into(), "Enter".into()),
-                ("Close".into(), "Esc".into()),
+                (crate::language::text("Close").into(), "Esc".into()),
             ];
         }
         let mut hints: Vec<(SharedString, SharedString)> = Vec::new();
@@ -928,7 +928,7 @@ impl Launcher {
                         .map(|(action, key)| (action.title.clone(), key.into())),
                 );
                 if actions.iter().nth(1).is_some() {
-                    hints.push(("Actions".into(), "Tab".into()));
+                    hints.push((crate::language::text("Actions").into(), "Tab".into()));
                 }
             } else {
                 hints.extend(actions.iter().enumerate().filter_map(|(ix, action)| {
@@ -1451,7 +1451,7 @@ impl Render for Launcher {
             .id("launcher")
             .font_family("Noto Sans")
             .track_focus(&self.focus_handle)
-            .key_context("Launcher")
+            .key_context(crate::language::text("Launcher"))
             .on_action(cx.listener(|this, _: &Cancel, window, cx| this.cancel(window, cx)))
             .on_action(cx.listener(|this, _: &Confirm, window, cx| {
                 this.navigate(NavKey::Enter, window, cx);

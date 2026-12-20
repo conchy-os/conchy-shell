@@ -93,8 +93,8 @@ fn program_name(command: &str) -> String {
 
 fn state_label(entry: &Entry) -> (SharedString, Color) {
     match entry.off {
-        None => ("On".into(), Color::Success),
-        Some(Off::Switched) => ("Off".into(), Color::Muted),
+        None => (crate::language::text("On").into(), Color::Success),
+        Some(Off::Switched) => (crate::language::text("Off").into(), Color::Muted),
         Some(Off::OtherDesktop) => ("Other desktop".into(), Color::Muted),
         Some(Off::NotInstalled) => ("Not installed".into(), Color::Warning),
     }
@@ -102,7 +102,7 @@ fn state_label(entry: &Entry) -> (SharedString, Color) {
 
 pub fn item(page: &Entity<AutostartPage>) -> Item {
     let page = page.clone();
-    Item::new("startup", "Startup applications")
+    Item::new("startup", crate::language::text("Startup applications"))
         .subtitle("Programs the session starts at login")
         .icon(IconName::Play)
         .keywords("startup autostart login boot applications programs session run at start")
@@ -114,7 +114,7 @@ fn startup_form(form: &mut Form, page: &Entity<AutostartPage>, cx: &App) {
     let this = page.read(cx);
     rows::title(
         form,
-        "Startup applications",
+        crate::language::text("Startup applications"),
         "Programs the session starts when you log in",
     );
     if let Some(err) = &this.error {
@@ -243,7 +243,7 @@ fn startup_form(form: &mut Form, page: &Entity<AutostartPage>, cx: &App) {
         }
     }
     if !system.is_empty() {
-        rows::heading(form, "System");
+        rows::heading(form, crate::language::text("System"));
         for entry in system {
             row_of(entry, form);
         }

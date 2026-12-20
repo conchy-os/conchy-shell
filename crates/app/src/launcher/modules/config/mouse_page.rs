@@ -14,9 +14,9 @@ pub fn item(model: &Entity<InputModel>, cx: &App) -> Item {
         Some(l) => (l.has_touchpad, true),
         None => (true, false),
     };
-    let mut item = Item::new("mouse", "Mouse & Touchpad")
+    let mut item = Item::new("mouse", crate::language::text("Mouse & Touchpad"))
         .icon(IconName::Mouse)
-        .subtitle("Pointer speed, acceleration, scrolling and tap to click")
+        .subtitle(crate::language::text("Pointer speed, acceleration, scrolling and tap to click"))
         .keywords("mouse touchpad trackpad pointer speed sensitivity acceleration accel flat adaptive scroll natural left handed tap click gestures disable while typing palm")
         .actions(super::system::edit())
         .detail(Detail::new().form({
@@ -86,7 +86,7 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
     let m = model.read(cx);
     rows::title(
         form,
-        "Mouse",
+        crate::language::text("Mouse"),
         "How the pointer follows an external mouse and how it scrolls",
     );
     if m.backend == InputBackend::Unsupported {
@@ -151,11 +151,11 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
         cx,
     );
 
-    rows::heading(form, "Scrolling");
+    rows::heading(form, crate::language::text("Scrolling"));
     rows::toggle(
         form,
         "mouse-natural",
-        "Natural scrolling",
+        crate::language::text("Natural scrolling"),
         "Content follows the wheel, like on a phone",
         p.natural_scroll,
         {
@@ -190,7 +190,7 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     let m = model.read(cx);
     rows::title(
         form,
-        "Touchpad",
+        crate::language::text("Touchpad"),
         "Taps, scrolling and speed of the built-in touchpad",
     );
     if m.backend == InputBackend::Unsupported {
@@ -214,7 +214,7 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::toggle(
         form,
         "tp-tap",
-        "Tap to click",
+        crate::language::text("Tap to click"),
         "A light tap counts as a click; two fingers as a right click",
         t.tap_to_click,
         {
@@ -315,11 +315,11 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         cx,
     );
 
-    rows::heading(form, "Scrolling");
+    rows::heading(form, crate::language::text("Scrolling"));
     rows::toggle(
         form,
         "tp-natural",
-        "Natural scrolling",
+        crate::language::text("Natural scrolling"),
         "Content follows the fingers, like on a phone",
         t.natural_scroll,
         {

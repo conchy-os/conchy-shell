@@ -194,16 +194,20 @@ pub fn primary_action<S: Editable>(path: &ConfigPath<S>, field: &Field<S>) -> Op
         // Typing the number beats stepping through a range: a step that
         // passes the end would have to wrap or stop, and neither is a value
         // the user asked for. Stepping is on the arrows, bounded.
-        Editor::Number { .. } | Editor::Text { .. } => Action::new("Edit", move |_, cx| {
-            let current = field.display(path.read(cx));
-            let page = cx.new(|cx| ValuePage::new(path.clone(), field.clone(), cx));
-            Outcome::push_with_input(page, current)
-        })
-        .icon(IconName::Pencil),
+        Editor::Number { .. } | Editor::Text { .. } => {
+            Action::new(crate::language::text("Edit"), move |_, cx| {
+                let current = field.display(path.read(cx));
+                let page = cx.new(|cx| ValuePage::new(path.clone(), field.clone(), cx));
+                Outcome::push_with_input(page, current)
+            })
+            .icon(IconName::Pencil)
+        }
         Editor::Custom { open } => {
             let open = open.clone();
-            Action::new("Open", move |_, cx| Outcome::Push(open(path.clone(), cx)))
-                .icon(IconName::ChevronRight)
+            Action::new(crate::language::text("Open"), move |_, cx| {
+                Outcome::Push(open(path.clone(), cx))
+            })
+            .icon(IconName::ChevronRight)
         }
         Editor::Nested { .. } | Editor::Bundle(_) => return None,
     })
@@ -337,7 +341,7 @@ fn field_row<S: Editable>(path: &ConfigPath<S>, field: &Field<S>, cx: &App) -> A
             };
             labeled_row(label, muted(shown))
         }
-        Editor::Custom { .. } => labeled_row(label, muted("Open".into())),
+        Editor::Custom { .. } => labeled_row(label, muted(crate::language::text("Open").into())),
         Editor::Nested { .. } | Editor::Bundle(_) => div().into_any_element(),
     }
 }

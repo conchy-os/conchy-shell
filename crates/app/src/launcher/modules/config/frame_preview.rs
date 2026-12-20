@@ -23,7 +23,7 @@ pub fn frame_preview(path: &ConfigPath<FrameConfig>, cx: &App) -> AnyElement {
             f32::from(edited.radius())
         )
     } else {
-        "Off".to_string()
+        crate::language::text("Off").to_string()
     };
     if !edited.enabled {
         return frame(screen(cx), caption);

@@ -318,7 +318,7 @@ impl ShortcutsPage {
                 .icon(IconName::Pencil),
             )
             .action(
-                Action::listener("Remove", cx, move |page, _, cx| {
+                Action::listener(crate::language::text("Remove"), cx, move |page, _, cx| {
                     page.apply_or_notify(
                         |s| {
                             s.remove(&key);
@@ -353,7 +353,7 @@ pub(crate) fn describe(action: &str) -> String {
 impl LauncherPage for ShortcutsPage {
     fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
         let mut list = List::new()
-            .title("Shortcuts")
+            .title(crate::language::text("Shortcuts"))
             .placeholder("Search shortcuts…");
 
         if let Some(reason) = &self.load_error {
@@ -366,7 +366,8 @@ impl LauncherPage for ShortcutsPage {
                 .into();
         }
 
-        list = list.section(Section::new("Super key").items(self.super_rows(cx)));
+        list = list
+            .section(Section::new(crate::language::text("Super key")).items(self.super_rows(cx)));
 
         let page = cx.weak_entity();
         let note = if self.includes {
@@ -394,7 +395,11 @@ impl LauncherPage for ShortcutsPage {
                         .icon(IconName::ChevronRight),
                     ),
             ));
-        list = list.section(Section::new("Shortcuts").subtitle(note).items(rows));
+        list = list.section(
+            Section::new(crate::language::text("Shortcuts"))
+                .subtitle(note)
+                .items(rows),
+        );
         list.into()
     }
 }

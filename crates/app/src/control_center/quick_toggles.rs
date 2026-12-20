@@ -59,28 +59,28 @@ pub fn render_quick_toggles(
     let cam_active = privacy.webcam_access();
 
     let wifi_status = if !wifi_enabled {
-        "Off".to_string()
+        crate::language::text("Off").to_string()
     } else if let Some(name) = wifi_name.clone() {
         name
     } else if wifi_connected {
-        "Connected".to_string()
+        crate::language::text("Connected").to_string()
     } else {
-        "On".to_string()
+        crate::language::text("On").to_string()
     };
 
     let bt_status = if !bt_active {
-        "Off".to_string()
+        crate::language::text("Off").to_string()
     } else if bt_connected > 0 {
         format!("{} conn", bt_connected)
     } else {
-        "On".to_string()
+        crate::language::text("On").to_string()
     };
 
     // Shown only when there is a profile to toggle.
     let vpns = network.vpn_profiles.clone();
     let active_vpns: Vec<_> = vpns.iter().filter(|v| v.active).cloned().collect();
     let vpn_status = match active_vpns.as_slice() {
-        [] => "Off".to_string(),
+        [] => crate::language::text("Off").to_string(),
         [vpn] => vpn.name.clone(),
         many => format!("{} on", many.len()),
     };
@@ -93,7 +93,7 @@ pub fn render_quick_toggles(
             .current_server()
             .map(str::to_string)
             .or_else(|| vpnx.effective_mode.map(|m| m.label().to_string()))
-            .unwrap_or_else(|| "On".to_string()),
+            .unwrap_or_else(|| crate::language::text("On").to_string()),
         VpnxState::Starting => "Starting...".to_string(),
         VpnxState::Restarting => "Restarting...".to_string(),
         VpnxState::Error => "Error".to_string(),
@@ -101,19 +101,27 @@ pub fn render_quick_toggles(
             if vpnx.is_dpi_running() {
                 "DPI".to_string()
             } else {
-                "Off".to_string()
+                crate::language::text("Off").to_string()
             }
         }
     };
     let services_vpnx = AppState::vpnx(cx).clone();
     let on_expand_vpnx = on_toggle_section.clone();
 
-    let mic_status = if mic_muted { "Muted" } else { "Default" };
-    let cam_status = if cam_active { "In use" } else { "Idle" };
+    let mic_status = if mic_muted {
+        crate::language::text("Muted")
+    } else {
+        crate::language::text("Default")
+    };
+    let cam_status = if cam_active {
+        crate::language::text("In use")
+    } else {
+        crate::language::text("Idle")
+    };
 
     let night = AppState::night_light(cx).get();
     let night_status = if !night.available {
-        "Off".to_string()
+        crate::language::text("Off").to_string()
     } else if night.active {
         format!("{}K", night.effective_temperature)
     } else if night.schedule != NightLightSchedule::Off && night.manual_override == Some(false) {
@@ -121,7 +129,7 @@ pub fn render_quick_toggles(
     } else if night.schedule != NightLightSchedule::Off {
         "Auto".to_string()
     } else {
-        "Off".to_string()
+        crate::language::text("Off").to_string()
     };
 
     let services_wifi = AppState::network(cx).clone();
@@ -137,8 +145,15 @@ pub fn render_quick_toggles(
 
     let mut cards: Vec<AnyElement> = vec![
         if !audio.source_available {
-            render_status_module("mic-absent", IconName::MicOff, "Mic", "No input", false, cx)
-                .into_any_element()
+            render_status_module(
+                "mic-absent",
+                IconName::MicOff,
+                crate::language::text("Mic"),
+                crate::language::text("No input"),
+                false,
+                cx,
+            )
+            .into_any_element()
         } else {
             render_simple_module(
                 "mic-toggle",
@@ -147,7 +162,7 @@ pub fn render_quick_toggles(
                 } else {
                     IconName::Mic
                 },
-                "Mic",
+                crate::language::text("Mic"),
                 mic_status,
                 !mic_muted,
                 cx,
@@ -160,7 +175,7 @@ pub fn render_quick_toggles(
         render_status_module(
             "cam-status",
             IconName::Camera,
-            "Cam",
+            crate::language::text("Cam"),
             cam_status,
             cam_active,
             cx,
@@ -173,7 +188,7 @@ pub fn render_quick_toggles(
             } else {
                 IconName::Sun
             },
-            "Night",
+            crate::language::text("Night"),
             night_status,
             night.active,
             expanded == ExpandedSection::NightLight,

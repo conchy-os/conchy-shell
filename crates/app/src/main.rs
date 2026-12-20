@@ -24,6 +24,7 @@ pub(crate) mod gpu_env;
 pub mod icons;
 mod ipc;
 mod keybinds;
+mod language;
 pub mod launcher;
 pub mod notification;
 pub mod osd;

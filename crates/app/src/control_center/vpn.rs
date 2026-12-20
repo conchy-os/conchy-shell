@@ -17,7 +17,10 @@ pub fn render_vpn_section(cx: &App) -> impl IntoElement {
 
     list::section(IconName::Shield, "VPN", |header| header, cx)
         .when(profiles.is_empty(), |el| {
-            el.child(list::empty_state("No VPN profiles", cx))
+            el.child(list::empty_state(
+                crate::language::text("No VPN profiles"),
+                cx,
+            ))
         })
         .when(!profiles.is_empty(), |el| {
             el.child(list::list("vpn-profiles-list", cx).children(
@@ -71,7 +74,11 @@ fn render_vpn_item(
             format!("vpn-icon-{index}"),
             IconName::Shield,
             active,
-            if active { "Connected" } else { "Disconnected" },
+            if active {
+                crate::language::text("Connected")
+            } else {
+                crate::language::text("Disconnected")
+            },
             cx,
         ))
         .child(list::row_label(vpn.name, cx))
@@ -92,7 +99,7 @@ fn render_vpn_item(
                 format!("vpn-connect-{index}"),
                 IconName::ChevronRight,
                 text_muted,
-                "Connect",
+                crate::language::text("Connect"),
             ))
         })
         .when(activity.is_none() && active, |el| {
@@ -100,7 +107,7 @@ fn render_vpn_item(
                 format!("vpn-disconnect-{index}"),
                 IconName::Close,
                 status_success,
-                "Disconnect",
+                crate::language::text("Disconnect"),
                 toggle,
                 cx,
             ))

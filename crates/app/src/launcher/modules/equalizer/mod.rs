@@ -500,7 +500,7 @@ impl LauncherPage for EqualizerModule {
         }
         if !self.data.outputs.is_empty() {
             list = list.section(
-                Section::new("Output").items(
+                Section::new(crate::language::text("Output")).items(
                     self.data
                         .outputs
                         .iter()

@@ -64,7 +64,7 @@ pub fn item(model: &Entity<AppearanceModel>, cx: &App) -> Item {
         ),
     };
     let model = model.clone();
-    Item::new("appearance", "Appearance")
+    Item::new("appearance", crate::language::text("Appearance"))
         .icon(IconName::Palette)
         .subtitle(subtitle)
         .keywords("appearance fonts font typeface text scale scaling dpi size zoom cursor pointer theme icons icon papirus adwaita")
@@ -76,12 +76,12 @@ fn appearance_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     let m = model.read(cx);
     match &m.state {
         State::Loading => {
-            rows::title(form, "Appearance", "");
+            rows::title(form, crate::language::text("Appearance"), "");
             rows::note(form, "Reading the current settings…", Color::Muted);
             return;
         }
         State::Failed(err) => {
-            rows::title(form, "Appearance", "");
+            rows::title(form, crate::language::text("Appearance"), "");
             rows::note(
                 form,
                 format!("Could not read the settings: {err}"),
@@ -156,7 +156,7 @@ fn font_form(form: &mut Form, model: &Entity<AppearanceModel>, role: FontRole, c
         form,
         Number {
             id: format!("font-size-{}", role.id()).into(),
-            label: "Size",
+            label: crate::language::text("Size"),
             description: "",
             value: font.size,
             min: 6.0,
@@ -246,7 +246,7 @@ fn cursor_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
         rows::choice(
             form,
             "cursor-theme",
-            "Theme",
+            crate::language::text("Theme"),
             "The set of pointer shapes",
             themes
                 .iter()
@@ -269,7 +269,7 @@ fn cursor_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
         form,
         Number {
             id: "cursor-size".into(),
-            label: "Size",
+            label: crate::language::text("Size"),
             description: "In pixels; 24 is usual, 32 to 48 for high-resolution screens",
             value: f64::from(s.cursor_size),
             min: 16.0,
@@ -296,7 +296,7 @@ fn icons_form(form: &mut Form, model: &Entity<AppearanceModel>, cx: &App) {
     rows::title(form, "Icons", "The icon set programs draw their icons from");
     let Some(loaded) = m.loaded() else { return };
 
-    rows::heading(form, "Theme");
+    rows::heading(form, crate::language::text("Theme"));
     if loaded.icon_themes.is_empty() {
         rows::note(form, "No icon themes were found.", Color::Muted);
     } else {
@@ -386,12 +386,20 @@ impl LauncherPage for FontPicker {
                 .iter()
                 .filter(|f| !fonts.monospace.contains(f))
                 .collect();
-            list.section(Section::new("Monospace").items(fonts.monospace.iter().map(&item_of)))
-                .section(Section::new("Other fonts").items(rest.into_iter().map(&item_of)))
-                .into()
+            list.section(
+                Section::new(crate::language::text("Monospace"))
+                    .items(fonts.monospace.iter().map(&item_of)),
+            )
+            .section(
+                Section::new(crate::language::text("Other fonts"))
+                    .items(rest.into_iter().map(&item_of)),
+            )
+            .into()
         } else {
-            list.section(Section::new("Fonts").items(fonts.all.iter().map(&item_of)))
-                .into()
+            list.section(
+                Section::new(crate::language::text("Fonts")).items(fonts.all.iter().map(&item_of)),
+            )
+            .into()
         }
     }
 }

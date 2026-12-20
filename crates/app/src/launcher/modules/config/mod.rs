@@ -28,6 +28,7 @@ mod form;
 mod frame_preview;
 mod input_model;
 mod keyboard_page;
+mod language_page;
 mod launcher_preview;
 mod layout_page;
 mod look_preset;

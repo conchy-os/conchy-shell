@@ -144,7 +144,7 @@ impl Render for WebSearchModule {
                                         rgba(0x00000033).into()
                                     })
                                     .child(
-                                        Label::new("Search")
+                                        Label::new(crate::language::text("Search"))
                                             .size(TextSize::Small)
                                             .color(text_color(Color::Default)),
                                     )

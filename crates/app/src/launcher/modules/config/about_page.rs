@@ -11,7 +11,7 @@ use crate::launcher::content::{Detail, Form, Item};
 
 pub fn item(info: &std::rc::Rc<SystemInfo>) -> Item {
     let info = info.clone();
-    Item::new("about", "About System")
+    Item::new("about", crate::language::text("About System"))
         .subtitle("System specifications, OS, and hardware details")
         .icon(IconName::Info)
         .keywords("about system info specs hardware cpu ram memory kernel os")
@@ -22,22 +22,22 @@ pub fn item(info: &std::rc::Rc<SystemInfo>) -> Item {
 fn about_form(form: &mut Form, info: &SystemInfo, cx: &App) {
     rows::title(
         form,
-        "About System",
+        crate::language::text("About System"),
         "What this computer is and what it runs",
     );
 
     rows::heading(form, "Operating system");
-    rows::info(form, "System", info.os_name.clone());
+    rows::info(form, crate::language::text("System"), info.os_name.clone());
     rows::info(form, "Kernel", info.kernel.clone());
     rows::info(form, "Host name", info.hostname.clone());
     rows::info(form, "Architecture", std::env::consts::ARCH);
 
     rows::heading(form, "Hardware");
     rows::info(form, "Processor", info.cpu.clone());
-    rows::info(form, "Memory", info.memory.clone());
-    rows::info(form, "Uptime", info.uptime.clone());
+    rows::info(form, crate::language::text("Memory"), info.memory.clone());
+    rows::info(form, crate::language::text("Uptime"), info.uptime.clone());
 
-    rows::heading(form, "Desktop");
+    rows::heading(form, crate::language::text("Desktop"));
     rows::info(form, "Compositor", info.compositor.clone());
     rows::info(form, "Shell", "Conchy Shell");
     rows::info(form, "Display protocol", "Wayland");

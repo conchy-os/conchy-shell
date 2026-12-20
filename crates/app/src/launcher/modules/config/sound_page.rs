@@ -10,7 +10,7 @@ use crate::launcher::content::{Detail, Form, Item};
 use crate::state::AppState;
 
 pub fn item() -> Item {
-    Item::new("sound", "Sound & Audio")
+    Item::new("sound", crate::language::text("Sound & Audio"))
         .subtitle("Output volume, microphone, and audio devices")
         .icon(IconName::Volume)
         .keywords("sound audio volume speakers headphones mic microphone mute")
@@ -24,16 +24,16 @@ fn sound_form(form: &mut Form, cx: &App) {
 
     rows::title(
         form,
-        "Sound & Audio",
+        crate::language::text("Sound & Audio"),
         "Volume and mute of the default speakers and microphone",
     );
 
-    rows::heading(form, "Output");
+    rows::heading(form, crate::language::text("Output"));
     rows::number(
         form,
         Number {
             id: "sound-out".into(),
-            label: "Volume",
+            label: crate::language::text("Volume"),
             description: "Master volume of the speakers or headphones",
             value: f64::from(audio.sink_volume),
             min: 0.0,
@@ -51,7 +51,7 @@ fn sound_form(form: &mut Form, cx: &App) {
     rows::toggle(
         form,
         "sound-out-mute",
-        "Muted",
+        crate::language::text("Muted"),
         "Silence the speakers",
         audio.sink_muted,
         {
@@ -61,12 +61,12 @@ fn sound_form(form: &mut Form, cx: &App) {
         cx,
     );
 
-    rows::heading(form, "Input");
+    rows::heading(form, crate::language::text("Input"));
     rows::number(
         form,
         Number {
             id: "sound-in".into(),
-            label: "Volume",
+            label: crate::language::text("Volume"),
             description: "Gain of the microphone",
             value: f64::from(audio.source_volume),
             min: 0.0,
@@ -84,7 +84,7 @@ fn sound_form(form: &mut Form, cx: &App) {
     rows::toggle(
         form,
         "sound-in-mute",
-        "Muted",
+        crate::language::text("Muted"),
         "Silence the microphone",
         audio.source_muted,
         {

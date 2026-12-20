@@ -205,7 +205,7 @@ impl LauncherPage for GroupNodesPage {
             Some(g) => (
                 g.kind.clone(),
                 if g.now.is_empty() {
-                    "None".to_string()
+                    crate::language::text("None").to_string()
                 } else {
                     g.now.clone()
                 },
@@ -390,7 +390,7 @@ impl LauncherPage for ProfileDetailPage {
         else {
             return List::new()
                 .filtering(false)
-                .title("Profile")
+                .title(crate::language::text("Profile"))
                 .empty(
                     EmptyView::new("Profile not found")
                         .description("This profile may have been removed. Press Esc to return.")

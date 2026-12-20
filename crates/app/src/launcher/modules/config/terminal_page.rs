@@ -212,8 +212,8 @@ impl TerminalPage {
 
 pub fn item(page: &Entity<TerminalPage>) -> Item {
     let page = page.clone();
-    Item::new("terminal", "Terminal")
-        .subtitle("Startup fetch, 3D Void logo, Starship prompt preset, and herdr auto-start")
+    Item::new("terminal", crate::language::text("Terminal"))
+        .subtitle(crate::language::text("Startup fetch, 3D Void logo, Starship prompt preset, and herdr auto-start"))
         .icon(IconName::Terminal)
         .keywords(
             "terminal ghostty shell fetch fastfetch 3d void logo starship prompt minimal informative two-line plain herdr",
@@ -227,8 +227,10 @@ fn render_form(form: &mut Form, page: &Entity<TerminalPage>, cx: &App) {
 
     rows::title(
         form,
-        "Terminal",
-        "Startup fetch, 3D Void logo, Starship prompt preset, and herdr auto-start",
+        crate::language::text("Terminal"),
+        crate::language::text(
+            "Startup fetch, 3D Void logo, Starship prompt preset, and herdr auto-start",
+        ),
     );
 
     if let Some((msg, err)) = &this.notice {
@@ -259,7 +261,7 @@ fn render_form(form: &mut Form, page: &Entity<TerminalPage>, cx: &App) {
                 "3D Void + Conchy".into(),
                 "3D Void (Animated)".into(),
                 "Fastfetch".into(),
-                "Off".into(),
+                crate::language::text("Off").into(),
             ],
             Some(selected),
             move |ix, cx| {

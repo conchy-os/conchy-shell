@@ -422,7 +422,7 @@ impl Render for AuthDialog {
         }
 
         let waiting = self.session.is_some() && self.prompt.is_none();
-        let cancel = Button::new("polkit-cancel", "Cancel")
+        let cancel = Button::new("polkit-cancel", crate::language::text("Cancel"))
             .style(ButtonStyle::Outlined)
             .on_click(cx.listener(|this, _, _, cx| this.close(AuthOutcome::Cancelled, cx)));
         let authenticate = Button::new("polkit-authenticate", "Authenticate")

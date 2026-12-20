@@ -292,7 +292,7 @@ pub fn themes_detail(_cx: &App) -> Detail {
         let radius_presets: [(&'static str, f32); 5] = [
             ("Square", 0.0),
             ("Soft", 0.5),
-            ("Default", 1.0),
+            (crate::language::text("Default"), 1.0),
             ("Round", 1.5),
             ("Pill", 2.0),
         ];

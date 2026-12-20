@@ -37,10 +37,10 @@ pub fn item(model: &Entity<InputModel>, cx: &App) -> Item {
             l.settings.keyboard.repeat_rate,
         )
     });
-    Item::new("keyboard", "Keyboard")
+    Item::new("keyboard", crate::language::text("Keyboard"))
         .icon(IconName::Keyboard)
         .subtitle(summary.map_or_else(
-            || "Layouts, switching keys, repeat delay and rate".to_string(),
+            || crate::language::text("Layouts, switching keys, repeat delay and rate").to_string(),
             |(names, delay, rate)| format!("{names} • repeat after {delay} ms, {rate} per second"),
         ))
         .keywords("keyboard layout language switch xkb russian english caps lock alt shift repeat delay rate speed hold key typing")
@@ -61,7 +61,7 @@ fn keyboard_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
 
 fn add_layout_action(model: &Entity<InputModel>) -> Action {
     let model = model.clone();
-    Action::new("Add layout…", move |_, cx| {
+    Action::new(crate::language::text("Add layout…"), move |_, cx| {
         Outcome::Push(LayoutPicker::open(model.clone(), cx))
     })
     .icon(IconName::Plus)
@@ -72,8 +72,8 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     let m = model.read(cx);
     rows::title(
         form,
-        "Layouts",
-        "The first layout is the one a session starts with",
+        crate::language::text("Layouts"),
+        crate::language::text("The first layout is the one a session starts with"),
     );
     if m.backend == InputBackend::Unsupported {
         rows::note(form, m.backend.persistence_note(), Color::Warning);
@@ -98,14 +98,14 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     let xkb = loaded.settings.keyboard.xkb.clone();
     let catalog = loaded.catalog.clone();
 
-    rows::heading(form, "In use");
+    rows::heading(form, crate::language::text("In use"));
     let count = xkb.layouts.len();
     for (index, entry) in xkb.layouts.iter().enumerate() {
         layout_row(form, model, &xkb, &catalog, index, entry, count, cx);
     }
     rows::action(
         form,
-        "Add layout…",
+        crate::language::text("Add layout…"),
         "Pick another language from the system's list",
         {
             let model = model.clone();
@@ -115,9 +115,9 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     );
 
     if count > 1 {
-        rows::heading(form, "Switching");
+        rows::heading(form, crate::language::text("Switching"));
         let options = catalog.switch_options();
-        let mut labels: Vec<SharedString> = vec!["None".into()];
+        let mut labels: Vec<SharedString> = vec![crate::language::text("None").into()];
         labels.extend(options.iter().map(|o| SharedString::from(o.name.clone())));
         let selected = match xkb.switch_option() {
             None => Some(0),
@@ -130,8 +130,8 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         rows::choice(
             form,
             "kb-switch",
-            "Switch layouts with",
-            "The keys that cycle through the layouts above",
+            crate::language::text("Switch layouts with"),
+            crate::language::text("The keys that cycle through the layouts above"),
             labels,
             selected,
             {
@@ -151,13 +151,13 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         );
     }
 
-    rows::heading(form, "Keys");
+    rows::heading(form, crate::language::text("Keys"));
     let caps = CapsLock::of(&xkb);
     rows::choice(
         form,
         "kb-caps",
-        "Caps Lock key",
-        "What the Caps Lock key does",
+        crate::language::text("Caps Lock key"),
+        crate::language::text("What the Caps Lock key does"),
         CapsLock::ALL.iter().map(|c| c.label().into()).collect(),
         CapsLock::ALL.iter().position(|c| *c == caps),
         {
@@ -195,7 +195,7 @@ fn layout_row(
         .map_or_else(|| entry.layout.clone(), str::to_string);
     let variants: Vec<_> = catalog.variants_of(&entry.layout).collect();
 
-    let mut labels: Vec<SharedString> = vec!["Default".into()];
+    let mut labels: Vec<SharedString> = vec![crate::language::text("Default").into()];
     labels.extend(variants.iter().map(|v| {
         // `us: English (US, intl.)` → the part after the layout's own name.
         SharedString::from(
@@ -289,7 +289,7 @@ fn layout_row(
             row.child(
                 IconButton::new(SharedString::from(format!("{id}-remove")), IconName::Trash)
                     .icon_size(IconSize::Small)
-                    .tooltip(Tooltip::text("Remove"))
+                    .tooltip(Tooltip::text(crate::language::text("Remove")))
                     .on_click(move |_, _, cx| remove(cx)),
             )
         });
@@ -372,7 +372,11 @@ fn layout_row(
 
 fn typing_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     let m = model.read(cx);
-    rows::title(form, "Typing", "What happens when a key is held down");
+    rows::title(
+        form,
+        crate::language::text("Typing"),
+        "What happens when a key is held down",
+    );
     if m.backend == InputBackend::Unsupported {
         rows::note(form, m.backend.persistence_note(), Color::Warning);
         return;
@@ -543,7 +547,7 @@ impl LauncherPage for LayoutPicker {
                 if has_variants {
                     "Choose variant…"
                 } else {
-                    "Add"
+                    crate::language::text("Add")
                 },
                 {
                     let catalog = catalog.clone();
@@ -563,7 +567,8 @@ impl LauncherPage for LayoutPicker {
                 },
             )))
         });
-        list.section(Section::new("Layouts").items(items)).into()
+        list.section(Section::new(crate::language::text("Layouts")).items(items))
+            .into()
     }
 }
 
@@ -611,7 +616,7 @@ impl LauncherPage for VariantPicker {
             .unwrap_or(&self.layout)
             .to_string();
         let choose = |model: Entity<InputModel>, layout: String, variant: String| {
-            Action::new("Add", move |_, cx| {
+            Action::new(crate::language::text("Add"), move |_, cx| {
                 add_layout(
                     &model,
                     LayoutEntry::new(layout.clone(), variant.clone()),
@@ -622,7 +627,7 @@ impl LauncherPage for VariantPicker {
             })
         };
         let mut items = vec![
-            Item::new("default", "Default")
+            Item::new("default", crate::language::text("Default"))
                 .subtitle(name.clone())
                 .icon(IconName::Languages)
                 .actions(ActionPanel::new().action(choose(
@@ -644,7 +649,7 @@ impl LauncherPage for VariantPicker {
         List::new()
             .title(format!("{name}: variant"))
             .placeholder("Search variants…")
-            .section(Section::new("Variants").items(items))
+            .section(Section::new(crate::language::text("Variants")).items(items))
             .into()
     }
 }

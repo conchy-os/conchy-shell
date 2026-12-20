@@ -41,7 +41,7 @@ impl CalendarModule {
 impl LauncherPage for CalendarModule {
     fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
         let actions = ActionPanel::new().action(
-            Action::new("Open in Panel", move |window, cx| {
+            Action::new(crate::language::text("Open in Panel"), move |window, cx| {
                 let display_id = ShellWindows::display_for_window(cx, window);
                 crate::calendar::toggle_on_display(display_id, cx);
                 Outcome::Close

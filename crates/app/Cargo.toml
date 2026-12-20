@@ -29,7 +29,7 @@ futures-util.workspace = true
 futures-signals.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-chrono.workspace = true
+chrono = { workspace = true, features = ["unstable-locales"] }
 tokio.workspace = true
 serde = { version = "1.0", features = ["derive"] }
 toml = { version = "1.1", features = ["preserve_order"] }

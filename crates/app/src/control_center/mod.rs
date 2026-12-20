@@ -190,7 +190,7 @@ impl Render for ControlCenter {
         let battery_icon = icons::battery_data_icon(battery);
         let battery_line = battery
             .map(|b| format!("{}%", b.percentage))
-            .unwrap_or_else(|| "AC".to_string());
+            .unwrap_or_else(|| crate::language::text("AC").to_string());
         let battery_sub = battery
             .map(|b| {
                 let status = if let Some(time) = power::format_time_remaining(b) {
@@ -200,14 +200,14 @@ impl Render for ControlCenter {
                         format!("{} remaining", time)
                     }
                 } else if b.is_charging() {
-                    "Charging".to_string()
+                    crate::language::text("Charging").to_string()
                 } else if b.is_full() {
-                    "Fully charged".to_string()
+                    crate::language::text("Fully charged").to_string()
                 } else if upower.on_battery == Some(false) {
                     // Charging paused, e.g. held at the charge limit.
-                    "Plugged in".to_string()
+                    crate::language::text("Plugged in").to_string()
                 } else {
-                    "On Battery".to_string()
+                    crate::language::text("On Battery").to_string()
                 };
                 match upower.charge_limit {
                     Some(ChargeLimit {
@@ -217,7 +217,7 @@ impl Render for ControlCenter {
                     _ => status,
                 }
             })
-            .unwrap_or_else(|| "No battery".to_string());
+            .unwrap_or_else(|| crate::language::text("No battery").to_string());
         let charge_limit = upower.charge_limit;
         let upower_service = AppState::upower(cx).clone();
         let power_prefix = crate::config::Config::global(cx)
@@ -351,7 +351,7 @@ impl Render for ControlCenter {
                                         Label::new(if upower.power_profiles_available {
                                             upower.power_profile.label()
                                         } else {
-                                            "Profiles"
+                                            crate::language::text("Profiles")
                                         })
                                         .size(TextSize::XSmall),
                                     )

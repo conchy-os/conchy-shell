@@ -337,7 +337,7 @@ impl DefaultAppsPage {
 /// The row beside which the form of default applications is drawn.
 pub fn item(page: &Entity<DefaultAppsPage>) -> Item {
     let page = page.clone();
-    Item::new("default-apps", "Default applications")
+    Item::new("default-apps", crate::language::text("Default applications"))
         .subtitle("Which program opens links, folders, images and other files")
         .icon(IconName::ExternalLink)
         .keywords("default applications apps mime mimeapps xdg-open browser email file manager associations open with handler")
@@ -349,7 +349,7 @@ fn default_apps_form(form: &mut Form, page: &Entity<DefaultAppsPage>, cx: &App) 
     let this = page.read(cx);
     rows::title(
         form,
-        "Default applications",
+        crate::language::text("Default applications"),
         "Which program opens links, folders, images and other files",
     );
     if let Some(reason) = &this.load_error {
@@ -537,10 +537,10 @@ impl LauncherPage for ChoosePage {
             );
         }
         let others_section = if suggested.is_empty() {
-            Section::new("Other applications")
+            Section::new(crate::language::text("Other applications"))
                 .subtitle("No installed application lists this type. You can still pick one")
         } else {
-            Section::new("Other applications")
+            Section::new(crate::language::text("Other applications"))
         };
         list.section(others_section.items(others.iter().map(|e| self.row(e, &current, parent))))
             .into()
@@ -654,7 +654,8 @@ impl LauncherPage for TypesPage {
                     .items(set),
             );
         }
-        list.section(Section::new("Other types").items(rest)).into()
+        list.section(Section::new(crate::language::text("Other types")).items(rest))
+            .into()
     }
 }
 
@@ -738,7 +739,7 @@ impl LauncherPage for FilePage {
         };
         let copy = target.to_string_lossy().to_string();
         let mut head = vec![
-            Item::new("location", "Location")
+            Item::new("location", crate::language::text("Location"))
                 .subtitle(location)
                 .icon(IconName::FileText)
                 .action(Action::copy(copy).title("Copy path")),

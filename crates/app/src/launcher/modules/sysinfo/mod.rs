@@ -146,14 +146,14 @@ impl Render for SysInfoModule {
                 h_flex()
                     .gap(Spacing::Medium.pixels())
                     .child(gauge(
-                        "CPU",
+                        crate::language::text("CPU"),
                         cpu_icon(data.cpu_usage),
                         data.cpu_usage,
                         "Processor load".to_string(),
                         cx,
                     ))
                     .child(gauge(
-                        "Memory",
+                        crate::language::text("Memory"),
                         IconName::MemoryStick,
                         data.memory_usage,
                         memory_detail,
@@ -182,7 +182,7 @@ impl Render for SysInfoModule {
                         cx,
                     ))
                     .child(stat(
-                        "Network",
+                        crate::language::text("Network"),
                         IconName::Network,
                         speeds,
                         Color::Default,

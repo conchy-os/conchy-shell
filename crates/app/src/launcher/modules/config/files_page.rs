@@ -196,8 +196,8 @@ impl FilesPage {
 
 pub fn item(page: &Entity<FilesPage>) -> Item {
     let page = page.clone();
-    Item::new("files", "Files")
-        .subtitle("File manager (conchy-files) view, panel, terminal, and cache settings")
+    Item::new("files", crate::language::text("Files"))
+        .subtitle(crate::language::text("File manager (conchy-files) view, panel, terminal, and cache settings"))
         .icon(IconName::Folder)
         .keywords(
             "files file manager conchy-files hidden folders sort size window sidebar terminal icon theme font panel cache",
@@ -212,8 +212,10 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
 
     rows::title(
         form,
-        "Files",
-        "File manager (conchy-files) view, panel, terminal, and cache settings",
+        crate::language::text("Files"),
+        crate::language::text(
+            "File manager (conchy-files) view, panel, terminal, and cache settings",
+        ),
     );
 
     if let Some((msg, err)) = &this.notice {
@@ -268,7 +270,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
             "Default column used to sort directory entries",
             vec![
                 "Name".into(),
-                "Size".into(),
+                crate::language::text("Size").into(),
                 "Type".into(),
                 "Modified".into(),
             ],
@@ -316,7 +318,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
             "files-folder-size",
             "Folder size",
             "Show item count for folders, or hide it for faster loading of large directories",
-            vec!["Items".into(), "None".into()],
+            vec!["Items".into(), crate::language::text("None").into()],
             Some(selected),
             move |ix, cx| {
                 let mode = if ix == 1 {
@@ -340,7 +342,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
             form,
             Number {
                 id: "files-window-width".into(),
-                label: "Width",
+                label: crate::language::text("Width"),
                 description: "Initial window width",
                 value: val,
                 min: 300.0,
@@ -365,7 +367,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
             form,
             Number {
                 id: "files-window-height".into(),
-                label: "Height",
+                label: crate::language::text("Height"),
                 description: "Initial window height",
                 value: val,
                 min: 200.0,
@@ -457,7 +459,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
             form,
             Number {
                 id: "files-font-size".into(),
-                label: "Font size",
+                label: crate::language::text("Font size"),
                 description: "UI font size inside conchy-files",
                 value: f64::from(this.config.font_size),
                 min: 8.0,
@@ -491,7 +493,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
                     cx,
                     "Icon theme",
                     "e.g. Papirus-Dark",
-                    "Save",
+                    crate::language::text("Save"),
                     initial.clone(),
                     |s| {
                         if s.trim().is_empty() {
@@ -552,7 +554,7 @@ fn render_form(form: &mut Form, page: &Entity<FilesPage>, cx: &App) {
                     cx,
                     "Terminal command",
                     "e.g. foot, ghostty, kitty, alacritty",
-                    "Save",
+                    crate::language::text("Save"),
                     initial.clone(),
                     |s| {
                         if s.trim().is_empty() {

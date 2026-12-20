@@ -13,7 +13,7 @@ use crate::launcher::content::{Detail, Form, Item};
 use crate::state::AppState;
 
 pub fn item() -> Item {
-    Item::new("network", "Network & Wi-Fi")
+    Item::new("network", crate::language::text("Network & Wi-Fi"))
         .subtitle("Wi-Fi, Ethernet, and IP configuration")
         .icon(IconName::Wifi)
         .keywords("wifi network internet ethernet ip dns address wlan ssid")
@@ -28,7 +28,7 @@ fn network_form(form: &mut Form, cx: &App) {
 
     rows::title(
         form,
-        "Network & Wi-Fi",
+        crate::language::text("Network & Wi-Fi"),
         "Wireless and wired connections, their addresses and the networks around",
     );
 
@@ -97,7 +97,7 @@ fn network_form(form: &mut Form, cx: &App) {
                         tag: Some((format!("{strength}%").into(), Color::Success)),
                     },
                     vec![
-                        Action::new("Disconnect", move |_, _| {
+                        Action::new(crate::language::text("Disconnect"), move |_, _| {
                             disconnect
                                 .dispatch(NetworkCommand::Disconnect(disconnect_name.clone()));
                             Outcome::Stay
@@ -125,7 +125,9 @@ fn network_form(form: &mut Form, cx: &App) {
                 rows::info(
                     form,
                     "IP address",
-                    ipv4_address.clone().unwrap_or_else(|| "None".into()),
+                    ipv4_address
+                        .clone()
+                        .unwrap_or_else(|| crate::language::text("None").into()),
                 );
             }
             ActiveConnectionInfo::Vpn { name, .. } => rows::info(form, "VPN", name.clone()),
@@ -167,7 +169,7 @@ fn network_form(form: &mut Form, cx: &App) {
         for ap in around {
             let mut actions = vec![{
                 let (service, ssid) = (service.clone(), ap.ssid.clone());
-                Action::new("Connect", move |_, _| {
+                Action::new(crate::language::text("Connect"), move |_, _| {
                     service.dispatch(NetworkCommand::Connect {
                         ssid: ssid.clone(),
                         password: None,
@@ -221,7 +223,7 @@ fn network_form(form: &mut Form, cx: &App) {
 fn details_rows(form: &mut Form, conn: &ActiveConnectionInfo) {
     let list = |servers: &[String]| {
         if servers.is_empty() {
-            "None".to_string()
+            crate::language::text("None").to_string()
         } else {
             servers.join(", ")
         }
@@ -267,12 +269,16 @@ fn details_rows(form: &mut Form, conn: &ActiveConnectionInfo) {
             rows::info(
                 form,
                 "IP address",
-                ipv4_address.clone().unwrap_or_else(|| "None".into()),
+                ipv4_address
+                    .clone()
+                    .unwrap_or_else(|| crate::language::text("None").into()),
             );
             rows::info(
                 form,
                 "Gateway",
-                ipv4_gateway.clone().unwrap_or_else(|| "None".into()),
+                ipv4_gateway
+                    .clone()
+                    .unwrap_or_else(|| crate::language::text("None").into()),
             );
             rows::info(form, "DNS", list(dns_servers));
             rows::info(
@@ -291,7 +297,9 @@ fn details_rows(form: &mut Form, conn: &ActiveConnectionInfo) {
             rows::info(
                 form,
                 "Gateway",
-                ipv4_gateway.clone().unwrap_or_else(|| "None".into()),
+                ipv4_gateway
+                    .clone()
+                    .unwrap_or_else(|| crate::language::text("None").into()),
             );
             rows::info(form, "DNS", list(dns_servers));
             rows::info(

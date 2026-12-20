@@ -37,7 +37,7 @@ impl Slot {
     fn label(self) -> &'static str {
         match self {
             Slot::Start => "Start",
-            Slot::Center => "Center",
+            Slot::Center => crate::language::text("Center"),
             Slot::End => "End",
         }
     }
@@ -203,7 +203,7 @@ impl LayoutPage {
             );
         }
         panel = panel.action(
-            Action::new("Remove", move |_, cx| {
+            Action::new(crate::language::text("Remove"), move |_, cx| {
                 edit_slots(
                     &path,
                     &[slot],
@@ -418,7 +418,14 @@ fn layout_row(
                 )
                 // Muted like the control center's forget and remove buttons;
                 // the trash glyph carries the meaning.
-                .child(button("remove", IconName::Trash, "Remove".into()).on_click(remove)),
+                .child(
+                    button(
+                        "remove",
+                        IconName::Trash,
+                        crate::language::text("Remove").into(),
+                    )
+                    .on_click(remove),
+                ),
         )
         .into_any_element()
 }
@@ -525,15 +532,18 @@ impl LauncherPage for AddWidgetPage {
                 .subtitle(kind.description)
                 .icon(kind.icon)
                 .keywords(kind.name)
-                .actions(ActionPanel::new().action(Action::new("Add", move |_, cx| {
-                    edit_slots(
-                        &path,
-                        &[slot],
-                        |bar| slot.items_mut(bar).push(BarItem::Widget(kind.name.into())),
-                        cx,
-                    );
-                    Outcome::Pop
-                })));
+                .actions(ActionPanel::new().action(Action::new(
+                    crate::language::text("Add"),
+                    move |_, cx| {
+                        edit_slots(
+                            &path,
+                            &[slot],
+                            |bar| slot.items_mut(bar).push(BarItem::Widget(kind.name.into())),
+                            cx,
+                        );
+                        Outcome::Pop
+                    },
+                )));
             if placed.contains(&kind) {
                 item = item.accessory(Accessory::tag("placed"));
             }

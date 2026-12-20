@@ -568,7 +568,7 @@ impl LauncherPage for PackageDetailPage {
 
         let action_items = self.build_action_items(cx);
         if !action_items.is_empty() {
-            list = list.section(Section::new("Actions").items(action_items));
+            list = list.section(Section::new(crate::language::text("Actions")).items(action_items));
         }
 
         let info_items = self.build_info_items();

@@ -124,14 +124,16 @@ pub(super) fn entry_row<V: 'static>(cx: &Context<V>) -> Item {
         (RADIUS.format)((RADIUS.get)(theme)),
         (OPACITY.format)((OPACITY.get)(theme)),
     );
-    Item::new("appearance", "Appearance")
+    Item::new("appearance", crate::language::text("Appearance"))
         .subtitle("Font size, corner radius, surface opacity and the bar look")
         .icon(IconName::Sliders)
         .keywords("appearance font size corner radius opacity look blocky rounded")
         .accessory(Accessory::text(summary))
         .action(
-            Action::new("Open", |_, cx| Outcome::push(cx.new(|_| AppearancePage)))
-                .icon(IconName::ChevronRight),
+            Action::new(crate::language::text("Open"), |_, cx| {
+                Outcome::push(cx.new(|_| AppearancePage))
+            })
+            .icon(IconName::ChevronRight),
         )
 }
 

@@ -74,21 +74,21 @@ impl LauncherPage for ConfigPage {
             .click_selects(true)
             .title(Config::title())
             .menu(false)
-            .placeholder("Search settings…")
-            .section(Section::new("Personalization").items(appearance))
-            .section(Section::new("Desktop").items(desktop))
-            .section(Section::new("System").items(system))
+            .placeholder(crate::language::text("Search settings…"))
+            .section(Section::new(crate::language::text("Personalization")).items(appearance))
+            .section(Section::new(crate::language::text("Desktop")).items(desktop))
+            .section(Section::new(crate::language::text("System")).items(system))
             .into()
     }
 }
 
 fn shortcuts_item(cx: &App) -> Item {
-    Item::new("shortcuts", "Shortcuts")
-        .subtitle("Keyboard shortcuts")
+    Item::new("shortcuts", crate::language::text("Shortcuts"))
+        .subtitle(crate::language::text("Keyboard shortcuts"))
         .icon(IconName::Keyboard)
         .keywords("shortcuts keybinds hotkeys keys super bindings")
         .action(
-            Action::new("Open shortcuts", |_, cx| {
+            Action::new(crate::language::text("Open shortcuts"), |_, cx| {
                 Outcome::Push(shortcuts_page::ShortcutsPage::open(cx))
             })
             .icon(IconName::ChevronRight),
@@ -98,13 +98,15 @@ fn shortcuts_item(cx: &App) -> Item {
 
 fn themes_item(cx: &App) -> Item {
     let prefix = cx.config().launcher.modules.themes.prefix.clone();
-    Item::new("themes", "Themes")
-        .subtitle("Desktop themes and colors")
+    Item::new("themes", crate::language::text("Themes"))
+        .subtitle(crate::language::text("Desktop themes and colors"))
         .icon(IconName::Palette)
         .keywords("theme colors palette")
         .action(
-            Action::new("Open themes", move |_, _| Outcome::SetQuery(prefix.clone()))
-                .icon(IconName::ChevronRight),
+            Action::new(crate::language::text("Open themes"), move |_, _| {
+                Outcome::SetQuery(prefix.clone())
+            })
+            .icon(IconName::ChevronRight),
         )
         .detail(themes_detail::themes_detail(cx))
 }
@@ -129,7 +131,10 @@ fn section_item(path: &ConfigPath<Config>, field: &Field<Config>, cx: &App) -> I
     }
 
     let panel = ActionPanel::new()
-        .action(Action::new("Edit", |_, _| Outcome::FocusDetail).icon(IconName::ChevronRight))
+        .action(
+            Action::new(crate::language::text("Edit"), |_, _| Outcome::FocusDetail)
+                .icon(IconName::ChevronRight),
+        )
         .action(reset_action(path, field, modified));
     item.actions(panel).detail(section_form(path, field))
 }
@@ -172,7 +177,7 @@ fn form_header(path: &ConfigPath<Config>, field: &Field<Config>, cx: &App) -> gp
                 .when(modified, |el| {
                     let (path, field) = (path.clone(), field.clone());
                     el.child(
-                        Button::new("reset-section", "Reset to defaults")
+                        Button::new("reset-section", crate::language::text("Reset to defaults"))
                             .style(ButtonStyle::Subtle)
                             .on_click(move |_, _, cx| path.reset(&field, cx)),
                     )
