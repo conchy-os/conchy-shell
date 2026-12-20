@@ -58,6 +58,8 @@ pub struct TrayItem {
     /// Menu layout. Behind an `Arc` because the bar clones every item it draws
     /// on every repaint, and a menu tree is the expensive part of an item.
     pub menu: Option<Arc<MenuLayout>>,
+    /// Menu-only items also open their menu on primary activation.
+    pub item_is_menu: bool,
     /// Internal: D-Bus destination for commands.
     dest: String,
     /// Internal: Menu path.
@@ -210,7 +212,8 @@ impl TraySubscriber {
                 if let Some(menu_proxy) = self.menu_proxy(&conn, &item_name).await? {
                     debug!("about_to_show({}) for {}", menu_id, item_name);
                     let needs_update = menu_proxy.about_to_show(menu_id).await.unwrap_or(false);
-                    if needs_update {
+                    // Indicators can replace menu IDs without signalling a layout change.
+                    if menu_id == 0 || needs_update {
                         self.refresh_menu(&menu_proxy, &item_name).await;
                     }
                 }
@@ -402,13 +405,17 @@ async fn create_tray_item(conn: &zbus::Connection, name: &str) -> anyhow::Result
     let id = item_proxy.id().await.ok();
 
     // Get menu
-    let menu_path = item_proxy.menu().await?;
-    let menu_path_str = menu_path.to_string();
+    let item_is_menu = item_proxy.item_is_menu().await.unwrap_or(false);
+    let menu_path_str = item_proxy
+        .menu()
+        .await
+        .map(|p| p.to_string())
+        .unwrap_or_default();
 
     let menu = if !menu_path_str.is_empty() && menu_path_str != "/" {
         let menu_proxy = DBusMenuProxy::builder(conn)
             .destination(dest.to_owned())?
-            .path(menu_path.clone())?
+            .path(menu_path_str.clone())?
             .build()
             .await?;
 
@@ -417,6 +424,7 @@ async fn create_tray_item(conn: &zbus::Connection, name: &str) -> anyhow::Result
             .await
             .ok()
             .map(|(_, l)| Arc::new(l))
+            .or_else(|| Some(Arc::new(MenuLayout(0, MenuLayoutProps::default(), vec![]))))
     } else {
         None
     };
@@ -428,6 +436,7 @@ async fn create_tray_item(conn: &zbus::Connection, name: &str) -> anyhow::Result
         icon,
         menu,
         dest: dest.to_string(),
+        item_is_menu,
         menu_path: menu_path_str,
     })
 }

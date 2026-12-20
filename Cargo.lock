@@ -1136,6 +1136,7 @@ dependencies = [
  "nucleo-matcher",
  "reqwest_client",
  "serde",
+ "serde_json",
  "services",
  "tempfile",
  "tokio",

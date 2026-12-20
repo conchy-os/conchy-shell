@@ -282,6 +282,9 @@ pub trait StatusNotifierItem {
     fn menu(&self) -> zbus::Result<OwnedObjectPath>;
 
     #[zbus(property)]
+    fn item_is_menu(&self) -> zbus::Result<bool>;
+
+    #[zbus(property)]
     fn title(&self) -> zbus::Result<String>;
 
     #[zbus(property)]
