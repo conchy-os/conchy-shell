@@ -53,7 +53,7 @@ pub fn render_quick_toggles(
     });
 
     let bt_active = bluetooth.state == BluetoothState::Active;
-    let bt_connected = bluetooth.devices.iter().filter(|d| d.connected).count();
+    let mut connected = bluetooth.devices.iter().filter(|d| d.connected);
 
     let mic_muted = audio.source_muted;
     let cam_active = privacy.webcam_access();
@@ -70,8 +70,13 @@ pub fn render_quick_toggles(
 
     let bt_status = if !bt_active {
         crate::language::text("Off").to_string()
-    } else if bt_connected > 0 {
-        format!("{} conn", bt_connected)
+    } else if let Some(first) = connected.next() {
+        let others = connected.count();
+        if others == 0 {
+            first.name.clone()
+        } else {
+            format!("{} +{others}", first.name)
+        }
     } else {
         crate::language::text("On").to_string()
     };
@@ -348,7 +353,7 @@ fn render_expandable_module(
         .id(id)
         .flex()
         .items_center()
-        .gap(Spacing::XSmall.pixels())
+        .h(px(52.))
         .flex_1()
         .min_w_0()
         .w(px(0.))
@@ -360,10 +365,13 @@ fn render_expandable_module(
         .child(
             div()
                 .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .h_full()
                 .flex()
                 .items_center()
-                .gap(Spacing::Medium.pixels())
-                .px(Spacing::Medium.pixels())
+                .gap(Spacing::XSmall.pixels())
+                .pl(Spacing::Medium.pixels())
                 .py(Spacing::XSmall.pixels())
                 .cursor_pointer()
                 .hover(move |s| s.bg(ink.hover))
@@ -379,15 +387,19 @@ fn render_expandable_module(
                     div()
                         .flex()
                         .flex_col()
+                        .min_w_0()
+                        .flex_1()
                         .gap(Spacing::XXSmall.pixels())
                         .child(
                             div()
+                                .truncate()
                                 .text_size(TextSize::XSmall.rems())
                                 .text_color(ink.text)
                                 .child(label),
                         )
                         .child(
                             div()
+                                .truncate()
                                 .text_size(TextSize::XSmall.rems())
                                 .text_color(ink.muted)
                                 .child(status),
@@ -396,8 +408,11 @@ fn render_expandable_module(
         )
         .child(
             div()
-                .w(px(26.))
-                .h(px(32.))
+                .flex_none()
+                .w(px(34.))
+                .h_full()
+                .border_l_1()
+                .border_color(ink.border)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -441,6 +456,7 @@ fn render_simple_module(
         .flex_1()
         .min_w_0()
         .w(px(0.))
+        .h(px(52.))
         .px(Spacing::Medium.pixels())
         .py(Spacing::XSmall.pixels())
         .rounded(surface_radius())
@@ -538,6 +554,7 @@ fn render_status_module(
         .flex_1()
         .min_w_0()
         .w(px(0.))
+        .h(px(52.))
         .px(Spacing::Medium.pixels())
         .py(Spacing::XSmall.pixels())
         .rounded(surface_radius())

@@ -49,7 +49,7 @@ pub use quick_toggles::ExpandedSection;
 use vpnx::VpnxSection;
 pub(crate) use wifi::WifiSection;
 
-pub const CONTROL_CENTER_PANEL_WIDTH: f32 = 340.0;
+pub const CONTROL_CENTER_PANEL_WIDTH: f32 = 432.0;
 /// Cap for an expanded section; the window host also clamps to the output.
 pub const CONTROL_CENTER_PANEL_MAX_HEIGHT: f32 = 900.0;
 
