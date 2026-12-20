@@ -889,10 +889,11 @@ impl Launcher {
     /// Keep navigation hints short enough to leave room for actions.
     fn footer_left(&self) -> String {
         if self.detail_focus.is_some() {
-            return "↑ ↓ to move between settings".to_string();
+            return crate::language::tr("↑ ↓ to move between settings", "↑ ↓ Выбор настройки")
+                .to_string();
         }
         if !self.stack.is_empty() {
-            return "Esc to go back".to_string();
+            return crate::language::tr("Esc to go back", "Esc Назад").to_string();
         }
         let meta = &self.metas[self.route.module];
         if meta.default {
@@ -1460,7 +1461,7 @@ impl Render for Launcher {
             .id("launcher")
             .font_family("Noto Sans")
             .track_focus(&self.focus_handle)
-            .key_context(crate::language::text("Launcher"))
+            .key_context(crate::keybinds::LAUNCHER_KEY_CONTEXT)
             .on_action(cx.listener(|this, _: &Cancel, window, cx| this.cancel(window, cx)))
             .on_action(cx.listener(|this, _: &Confirm, window, cx| {
                 this.navigate(NavKey::Enter, window, cx);

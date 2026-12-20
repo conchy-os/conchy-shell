@@ -85,10 +85,13 @@ pub fn toggle(
 
     let flip = {
         let on_change = on_change.clone();
-        Action::new("Toggle", move |_, cx| {
-            on_change(!value, cx);
-            Outcome::Stay
-        })
+        Action::new(
+            crate::language::tr("Toggle", "Переключить"),
+            move |_, cx| {
+                on_change(!value, cx);
+                Outcome::Stay
+            },
+        )
         .icon(IconName::Check)
     };
     let row = h_flex()
@@ -173,9 +176,9 @@ pub fn choice_resettable(
         let on_pick = on_pick.clone();
         Action::new(
             if forward {
-                "Next option"
+                crate::language::tr("Next option", "Далее")
             } else {
-                "Previous option"
+                crate::language::tr("Previous option", "Назад")
             },
             move |_, cx| {
                 if count > 0 {
@@ -283,15 +286,20 @@ pub fn number(
     };
     let reset = {
         let on_change = on_change.clone();
-        Action::new("Reset to default", move |_, cx| {
-            on_change(default, cx);
-            Outcome::Stay
-        })
+        Action::new(
+            crate::language::tr("Reset to default", "Сбросить"),
+            move |_, cx| {
+                on_change(default, cx);
+                Outcome::Stay
+            },
+        )
         .icon(IconName::RotateCcw)
         .shortcut("ctrl-r")
     };
-    let control = Control::new(ActionPanel::new().action(reset))
-        .step(nudge("Decrease", -1.0), nudge("Increase", 1.0));
+    let control = Control::new(ActionPanel::new().action(reset)).step(
+        nudge(crate::language::tr("Decrease", "Уменьшить"), -1.0),
+        nudge(crate::language::tr("Increase", "Увеличить"), 1.0),
+    );
     form.control(control, |focused| {
         control_frame(row, description, focused, 0, cx)
     });
