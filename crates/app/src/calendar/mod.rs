@@ -7,7 +7,6 @@ use gpui::{
     App, Context, DisplayId, FocusHandle, Focusable, FontWeight, IntoElement, MouseButton, Pixels,
     Point, Render, Window, div, layer_shell::Anchor, prelude::*, px,
 };
-use ui::patterns::PanelSurface;
 use ui::{ActiveTheme, Color, Icon, IconName, IconSize, Radius, Spacing, TextSize};
 
 use crate::config::Config;
