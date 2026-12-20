@@ -37,8 +37,7 @@ pub struct LauncherConfig {
     pub margin_right: f32,
     pub margin_bottom: f32,
     pub margin_left: f32,
-    /// Opacity of the launcher surface, from 0.0 to 1.0. Unset, it follows
-    /// `opacity` in `shell.kdl`.
+    /// Opacity of the launcher surface, from 0.0 to 1.0. Defaults to 0.62 over the blurred backdrop.
     pub opacity: Option<f32>,
     /// Per-module settings, `[launcher.modules.<id>]`.
     #[serde(alias = "views")]

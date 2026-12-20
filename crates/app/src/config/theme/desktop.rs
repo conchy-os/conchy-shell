@@ -14,14 +14,14 @@ fn fragments(theme: &Theme) -> [(&'static str, String); 2] {
     let p = theme.palette;
     let accent = hex(theme.colors.accent);
     let muted = hex(p.base02);
-    let bg = hex(theme.colors.background);
+    let bg = hex(p.base02);
     let fg = hex(theme.colors.text);
     let frame = format!(
         "layout {{\n    focus-ring {{\n        active-color \"{accent}\"\n        inactive-color \"{muted}\"\n    }}\n}}\n"
     );
     let selection = hex(p.base03);
     let mut terminal = format!(
-        "background = {bg}\nbackground-opacity = 0.94\nforeground = {fg}\ncursor-color = {accent}\ncursor-text = {bg}\nselection-background = {selection}\nselection-foreground = {fg}\n"
+        "background = {bg}\nbackground-opacity = 0.46\nforeground = {fg}\ncursor-color = {accent}\ncursor-text = {bg}\nselection-background = {selection}\nselection-foreground = {fg}\n"
     );
     // Some generated Base16 slots are dark containers. Keep ANSI text legible
     // while retaining distinct error, success and warning hues.
@@ -160,6 +160,7 @@ mod tests {
         let [(_, frame), (_, terminal)] = fragments(&theme);
         assert!(frame.contains("active-color \"#9abcde\""));
         assert!(terminal.contains("cursor-color = #9abcde\n"));
+        assert!(terminal.contains("background-opacity = 0.46\n"));
         assert_eq!(terminal.matches("palette = ").count(), 16);
         assert!(terminal.contains("palette = 4=#9abcde\n"));
     }

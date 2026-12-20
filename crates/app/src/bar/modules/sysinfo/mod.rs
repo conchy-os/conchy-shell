@@ -1,4 +1,4 @@
-//! SysInfo widget showing CPU and memory usage in the bar.
+//! SysInfo widget showing CPU, GPU and memory usage in the bar.
 //!
 //! Clicking the widget opens the launcher's system info module.
 
@@ -28,7 +28,7 @@ pub const fn descriptor() -> BarWidgetDescriptor {
     )
 }
 
-/// SysInfo widget showing CPU and memory usage in the bar.
+/// SysInfo widget showing CPU, GPU and memory usage in the bar.
 pub struct SysInfo {
     data: SysInfoData,
 }
@@ -136,26 +136,55 @@ impl SysInfo {
 
     fn render(&self, ctx: &BarCtx, cx: &mut Context<Self>) -> AnyElement {
         let stats = self.stats(ctx, &cx.config().bar.modules.sysinfo);
-        let history = gpui::div()
-            .flex()
-            .w(gpui::px(47.))
-            .justify_end()
-            .gap(gpui::px(1.))
-            .items_end()
-            .children(
+        let accent = cx.theme().colors().accent;
+        let sparkline = |samples: Vec<Option<u32>>| {
+            gpui::div()
+                .flex()
+                .w(gpui::px(47.))
+                .h(gpui::px(16.))
+                .justify_end()
+                .gap(gpui::px(1.))
+                .items_end()
+                .children(samples.into_iter().rev().map(|sample| {
+                    gpui::div()
+                        .w(gpui::px(2.))
+                        .h(gpui::px(
+                            sample.map_or(0., |v| 1. + v.min(100) as f32 * 0.15),
+                        ))
+                        .bg(accent)
+                }))
+                .into_any_element()
+        };
+        let mut items = Vec::with_capacity(stats.len() + 2);
+        let mut stats = stats.into_iter();
+        if cx.config().bar.modules.sysinfo.show_cpu
+            && let Some(cpu) = stats.next()
+        {
+            if !ctx.vertical {
+                items.push(sparkline(
+                    self.data
+                        .history
+                        .iter()
+                        .rev()
+                        .take(16)
+                        .map(|(cpu, _)| Some(*cpu))
+                        .collect(),
+                ));
+            }
+            items.push(style::stat(ctx, cpu.icon, cpu.text, cpu.color));
+        }
+        if !ctx.vertical && self.data.gpu_usage.is_some() {
+            items.push(sparkline(
                 self.data
-                    .history
+                    .gpu_history
                     .iter()
                     .rev()
                     .take(16)
-                    .rev()
-                    .map(|(cpu, _)| {
-                        gpui::div()
-                            .w(gpui::px(2.))
-                            .h(gpui::px(1. + *cpu as f32 * 0.15))
-                            .bg(cx.theme().colors().accent)
-                    }),
-            );
+                    .copied()
+                    .collect(),
+            ));
+        }
+        items.extend(stats.map(|stat| style::stat(ctx, stat.icon, stat.text, stat.color)));
 
         ButtonLike::new("sysinfo-widget")
             .style(ButtonStyle::Transparent)
@@ -165,16 +194,9 @@ impl SysInfo {
             }))
             .child(
                 style::stack(ctx)
-                    .when(cx.config().bar.modules.sysinfo.show_cpu, |s| {
-                        s.child(history)
-                    })
                     .justify_center()
                     .gap(ctx.metrics.gap)
-                    .children(
-                        stats
-                            .into_iter()
-                            .map(|stat| style::stat(ctx, stat.icon, stat.text, stat.color)),
-                    ),
+                    .children(items),
             )
             .into_any_element()
     }
