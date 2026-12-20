@@ -13,6 +13,7 @@ pub mod bus;
 pub mod clipboard;
 pub mod compositor;
 pub mod core;
+mod device_state;
 pub mod display_profiles;
 pub mod equalizer;
 pub mod fingerprint;

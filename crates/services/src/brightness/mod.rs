@@ -252,7 +252,34 @@ async fn run(data: Mutable<BrightnessData>, device_path: PathBuf, token: RunToke
     let mut socket = AsyncFd::new(File::from(fd))?;
 
     // Read after subscribing, so a change in between is not lost.
-    let initial = read_brightness(&device_path)?;
+    let mut initial = read_brightness(&device_path)?;
+    let name = device_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| anyhow::anyhow!("Missing backlight name"))?;
+    let key = format!("{name} {}", initial.max);
+    if let Some(saved) =
+        crate::device_state::load("brightness", &key).filter(|v| (1..=initial.max).contains(v))
+    {
+        if saved != initial.current {
+            let restore = async {
+                let conn = crate::bus::system().await?;
+                BrightnessCtrlProxy::new(&conn)
+                    .await?
+                    .set_brightness("backlight", name, saved)
+                    .await?;
+                Ok::<_, anyhow::Error>(())
+            };
+            match restore.await {
+                Ok(()) => initial.current = saved,
+                Err(err) => warn!("Backlight restore failed: {err:#}"),
+            }
+        }
+    } else if initial.current > 0 {
+        crate::device_state::save("brightness", &key, initial.current);
+    }
+    // Commands update the UI optimistically. Track actual hardware events separately.
+    let mut observed = initial.current;
     info!("Brightness: {} (max: {})", initial.current, initial.max);
     data.set_neq(initial);
     token.active();
@@ -264,9 +291,14 @@ async fn run(data: Mutable<BrightnessData>, device_path: PathBuf, token: RunToke
         while let Ok(read) = guard.try_io(|socket| socket.get_mut().read(&mut buf)) {
             read?;
         }
-        if let Ok(new_data) = read_brightness(&device_path)
-            && data.lock_ref().current != new_data.current
-        {
+        if let Ok(new_data) = read_brightness(&device_path) {
+            if new_data.current != observed && new_data.current > 0 {
+                observed = new_data.current;
+                crate::device_state::save("brightness", &key, observed);
+            }
+            if data.lock_ref().current == new_data.current {
+                continue;
+            }
             debug!("Brightness changed: {}", new_data.current);
             data.lock_mut().current = new_data.current;
         }
