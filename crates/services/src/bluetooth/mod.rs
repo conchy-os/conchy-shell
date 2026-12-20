@@ -51,7 +51,7 @@ impl BluetoothSubscriber {
     }
 
     async fn execute(&self, command: BluetoothCommand, token: &RunToken) -> anyhow::Result<()> {
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::bluetooth().await?;
         let bluetooth = BluetoothDbus::new(&conn).await?;
 
         if matches!(
@@ -193,7 +193,7 @@ async fn set_bluetooth_power(target_powered: bool) -> anyhow::Result<()> {
         }
 
         // 2. Hardware may need 100-300ms to exit low-power state. Retry setting powered:
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::bluetooth().await?;
         let mut last_err = None;
         for attempt in 0..15 {
             if let Ok(bt) = BluetoothDbus::new(&conn).await {
@@ -217,7 +217,7 @@ async fn set_bluetooth_power(target_powered: bool) -> anyhow::Result<()> {
             .unwrap_or_else(|| anyhow::anyhow!("No Bluetooth adapter available")))
         .context("Powering on Bluetooth");
     } else {
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::bluetooth().await?;
         BluetoothDbus::new(&conn).await?.set_powered(false).await?;
     }
     Ok(())
@@ -308,7 +308,7 @@ impl ManagedService for BluetoothSubscriber {
 
 /// One run: snapshot, then follow BlueZ until every stream ends.
 async fn run(data: Mutable<BluetoothData>, token: RunToken) -> anyhow::Result<()> {
-    let conn = crate::bus::system()
+    let conn = crate::bus::bluetooth()
         .await
         .context("connecting to the system bus")?;
     let fetched = fetch_bluetooth_data(&conn)
@@ -388,13 +388,28 @@ async fn run_listener(data: Mutable<BluetoothData>, conn: zbus::Connection) -> a
     }
 
     let mut changes = select_all(changes);
-    while let Some(change) = changes.next().await {
-        debug!("Bluetooth {change}");
-        if let Ok(new_data) = fetch_bluetooth_data(&conn).await {
-            data.set_neq(new_data);
+    // Keep draining signals while waiting for the snapshot reply on the
+    // same socket. Coalesce bursts into at most one trailing refresh.
+    let dirty = tokio::sync::Notify::new();
+    dirty.notify_one();
+    let drain = async {
+        while changes.next().await.is_some() {
+            dirty.notify_one();
         }
+    };
+    let refresh = async {
+        loop {
+            dirty.notified().await;
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            if let Ok(new_data) = fetch_bluetooth_data(&conn).await {
+                data.set_neq(new_data);
+            }
+        }
+    };
+    tokio::select! {
+        () = drain => {},
+        () = refresh => unreachable!(),
     }
-
     anyhow::bail!("Bluetooth event streams ended")
 }
 

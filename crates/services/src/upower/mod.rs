@@ -345,7 +345,7 @@ impl UPowerSubscriber {
             UPowerCommand::CyclePowerProfile => {
                 // Ask the daemon rather than the cache: a second click queued
                 // behind the first must not see the profile it is replacing.
-                let conn = crate::bus::system().await?;
+                let conn = crate::bus::power().await?;
                 let current = PowerProfilesProxy::new(&conn)
                     .await?
                     .active_profile()
@@ -354,7 +354,7 @@ impl UPowerSubscriber {
                     .await?;
             }
             UPowerCommand::SetChargeLimit(enabled) => {
-                let conn = crate::bus::system().await?;
+                let conn = crate::bus::power().await?;
                 let device = charge_limit_device(&conn)
                     .await
                     .ok_or_else(|| anyhow::anyhow!("No battery supports a charge limit"))?;
@@ -374,7 +374,7 @@ impl UPowerSubscriber {
 
     /// Set the power profile.
     async fn set_power_profile(&self, profile: PowerProfile) -> Result<()> {
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::power().await?;
         let pp = PowerProfilesProxy::new(&conn).await?;
         pp.set_active_profile(profile.as_str()).await?;
         debug!("Set power profile to: {:?}", profile);
@@ -383,7 +383,7 @@ impl UPowerSubscriber {
 
     /// Refresh all data from D-Bus.
     async fn refresh(&self) -> Result<()> {
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::power().await?;
         let new_data = UPowerData::init(&conn).await?;
         self.data.set_neq(new_data);
         debug!("Refreshed UPower data");
@@ -394,7 +394,7 @@ impl UPowerSubscriber {
     async fn run(&self) -> Result<()> {
         info!("UPower subscriber started");
 
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::power().await?;
         let upower = UPowerService::new(&conn).await?;
         let device = upower.get_display_device().await?;
         let device_proxy = DeviceProxy::builder(&conn)
@@ -594,10 +594,23 @@ impl UPowerSubscriber {
 
     /// Bring the subscriber up: fetch a snapshot, then monitor.
     async fn run_from_scratch(&self, token: RunToken) -> Result<()> {
-        let conn = crate::bus::system().await?;
+        let conn = crate::bus::power().await?;
         self.data.set_neq(UPowerData::init(&conn).await?);
         token.active();
-        self.run().await
+        // Reconcile missed signals (including suspend/resume) without
+        // tearing down the live subscription or polling on every frame.
+        let reconcile = async {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if let Err(e) = self.refresh().await {
+                    warn!("UPower reconciliation failed: {e}");
+                }
+            }
+        };
+        tokio::select! {
+            result = self.run() => result,
+            () = reconcile => unreachable!(),
+        }
     }
 
     /// Helper to update a single battery field.
