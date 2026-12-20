@@ -1,5 +1,11 @@
 /* Conchy OS • browser chrome only */
 @-moz-document url("chrome://browser/content/browser.xhtml") {
+  #navigator-toolbox, #urlbar-input, .tab-label, #sidebar-main {
+    font-family: "Noto Sans", sans-serif !important;
+  }
+  :root { --tab-border-radius: 6px !important; }
+  #urlbar-background, #urlbar > .urlbar-background { border-radius: 7px !important; }
+  @scope (:root:not([theme-effective-id="firefox@conchy.os"])) {
   :root {
     --toolbar-bgcolor: @panel !important;
     --toolbar-color: @fg !important;
@@ -17,7 +23,6 @@
     --tab-selected-bgcolor: @panel !important;
     --tab-selected-textcolor: @accent !important;
     --tab-selected-outline-color: transparent !important;
-    --tab-border-radius: 6px !important;
     --focus-outline-color: @accent !important;
     --arrowpanel-background: @panel !important;
     --arrowpanel-color: @fg !important;
@@ -33,11 +38,48 @@
   }
   #navigator-toolbox { border-bottom: 1px solid @border !important; }
   #nav-bar, #PersonalToolbar { background: @panel !important; color: @fg !important; }
-  #navigator-toolbox, #urlbar-input, .tab-label, #sidebar-main {
-    font-family: "Noto Sans", sans-serif !important;
-  }
   .tab-background[selected] { box-shadow: inset 0 -2px @accent !important; }
   .tab-label[selected], .tabbrowser-tab[selected] .tab-label { color: @accent !important; }
-  #urlbar-background { border-radius: 7px !important; }
   #urlbar[focused] #urlbar-background { outline: 1px solid @accent !important; }
+  }
+}
+/* Firefox's token-based controls inherit the same palette as older versions. */
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  @scope (:root:not([theme-effective-id="firefox@conchy.os"])) {
+  :root {
+    --toolbar-field-background-color-focus: var(--toolbar-bgcolor) !important;
+    --toolbar-field-text-color: var(--toolbar-color) !important;
+    --toolbar-field-text-color-focus: var(--toolbar-color) !important;
+    --toolbar-field-border-color: var(--toolbarseparator-color) !important;
+    --toolbar-field-border-color-focus: var(--focus-outline-color) !important;
+    --tab-background-color-selected: var(--toolbar-bgcolor) !important;
+    --tab-text-color-selected: var(--focus-outline-color) !important;
+    --tab-border-color-selected: transparent !important;
+    --lwt-tab-line-color: var(--focus-outline-color) !important;
+  }
+  .tabbrowser-tab[visuallyselected] .tab-background,
+  .tabbrowser-tab[selected] .tab-background {
+    background: var(--toolbar-bgcolor) !important;
+    box-shadow: inset 0 -2px var(--focus-outline-color) !important;
+  }
+  #urlbar {
+    --background-color-box: var(--toolbar-bgcolor) !important;
+    --urlbar-background-color: var(--toolbar-field-background-color) !important;
+    --urlbar-background-color-focus: var(--toolbar-bgcolor) !important;
+    --urlbarview-background-color-selected: var(--toolbarbutton-active-background) !important;
+    --urlbarview-background-color-hover: var(--toolbarbutton-hover-background) !important;
+    --urlbarview-text-color-selected: var(--toolbar-color) !important;
+    --urlbarview-text-color-action: var(--focus-outline-color) !important;
+    --urlbarview-separator-color: var(--toolbarseparator-color) !important;
+    --urlbar-box-background-color: var(--toolbarbutton-hover-background) !important;
+    --urlbar-box-text-color: var(--toolbar-color) !important;
+    color: var(--toolbar-color) !important;
+  }
+  #urlbar[focused]:not([popover-open]) > .urlbar-background {
+    outline: 1px solid var(--focus-outline-color) !important;
+  }
+  #urlbar[popover-open] > .urlbar-background { outline: none !important; }
+  #urlbar .urlbarView, #urlbar-input { color: var(--toolbar-color) !important; }
+  #urlbar .urlbarView-url { color: var(--focus-outline-color) !important; }
+  }
 }

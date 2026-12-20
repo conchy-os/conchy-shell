@@ -18,14 +18,27 @@
   .Widgets .Time h3, .Widgets .Time h4, .Widgets .Greeting {
     font-size: 1rem !important; font-weight: 400 !important; letter-spacing: .04em;
   }
-  .Widgets .Links a, .Dashboard .Search input {
+  .Dashboard .Widgets .Search { display: none !important; }
+  .Widgets .Links a {
     border: 1px solid @border !important; border-radius: 7px !important;
     background: @bgba !important; padding: .55em .9em !important;
   }
-  .Widgets .Links a:hover, .Dashboard .Search input:focus { border-color: @accent !important; color: @accent !important; }
+  .Widgets .Links a:hover { border-color: @accent !important; color: @accent !important; }
   .Widgets .Slot.middleCentre { left: 29% !important; max-width: 52vw !important; }
   @media (max-width: 900px) {
     .Widgets .Slot.middleCentre { left: 50% !important; max-width: 94vw !important; }
     .Widgets { background-position: left center !important; }
+  }
+}
+/* Tabliss sets individual fonts and colors inline on each widget. */
+@-moz-document url-prefix("moz-extension://@uuid/index.html") {
+  .Dashboard .Widgets, .Dashboard .Widgets .container,
+  .Dashboard .Widgets .Slot, .Dashboard .Widgets .Slot :not(svg, svg *, i) {
+    font-family: inherit !important;
+    color: inherit !important;
+  }
+  .Dashboard .Widgets .Slot .Time :is(h1, h2) {
+    font-variant-numeric: tabular-nums !important;
+    font-weight: 300 !important;
   }
 }

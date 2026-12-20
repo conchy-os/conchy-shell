@@ -18,8 +18,8 @@ pub(super) fn sync(config_home: &Path, theme: &Theme) -> anyhow::Result<()> {
 
 fn render(theme: &Theme) -> String {
     let c = &theme.colors;
-    let bg = format!("{}b8", hex(c.background));
-    let panel = format!("{}d0", hex(c.surface_background));
+    let bg = format!("{}9f", hex(c.background));
+    let panel = format!("{}bf", hex(c.surface_background));
     let raised = hex(c.elevated_surface_background);
     let fg = hex(c.text);
     let muted = hex(c.text_muted);
@@ -151,8 +151,12 @@ mod tests {
             assert_eq!(style["players"][0]["cursor"], format!("#{accent:06x}"));
             assert_eq!(style["background.appearance"], "blurred");
             assert_eq!(
+                style["panel.background"],
+                format!("{}bf", hex(theme.colors.surface_background))
+            );
+            assert_eq!(
                 style["editor.background"],
-                format!("{}b8", hex(theme.colors.background))
+                format!("{}9f", hex(theme.colors.background))
             );
             assert_eq!(style["terminal.ansi.blue"], style["text.accent"]);
         }
