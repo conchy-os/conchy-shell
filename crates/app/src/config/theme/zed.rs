@@ -18,8 +18,8 @@ pub(super) fn sync(config_home: &Path, theme: &Theme) -> anyhow::Result<()> {
 
 fn render(theme: &Theme) -> String {
     let c = &theme.colors;
-    let bg = hex(c.background);
-    let panel = hex(c.surface_background);
+    let bg = format!("{}b8", hex(c.background));
+    let panel = format!("{}d0", hex(c.surface_background));
     let raised = hex(c.elevated_surface_background);
     let fg = hex(c.text);
     let muted = hex(c.text_muted);
@@ -42,6 +42,7 @@ fn render(theme: &Theme) -> String {
     };
 
     let mut style = serde_json::Map::new();
+    style.insert("background.appearance".into(), json!("blurred"));
     for (key, value) in [
         ("background", &bg),
         ("surface.background", &panel),
@@ -148,7 +149,11 @@ mod tests {
             assert_eq!(editor["name"], "Conchy Wallpaper");
             let style = &editor["style"];
             assert_eq!(style["players"][0]["cursor"], format!("#{accent:06x}"));
-            assert_eq!(style["editor.background"], hex(theme.colors.background));
+            assert_eq!(style["background.appearance"], "blurred");
+            assert_eq!(
+                style["editor.background"],
+                format!("{}b8", hex(theme.colors.background))
+            );
             assert_eq!(style["terminal.ansi.blue"], style["text.accent"]);
         }
     }
