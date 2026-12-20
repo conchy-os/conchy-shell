@@ -1,5 +1,6 @@
 //! Mouse and touchpad: speed, acceleration, scrolling and tapping.
 
+use crate::language::tr;
 use gpui::{App, Entity, SharedString};
 use services::input::{AccelProfile, Change, ClickMethod, InputBackend};
 use ui::{Color, IconName};
@@ -17,14 +18,14 @@ pub fn item(model: &Entity<InputModel>, cx: &App) -> Item {
     let mut item = Item::new("mouse", crate::language::text("Mouse & Touchpad"))
         .icon(IconName::Mouse)
         .subtitle(crate::language::text("Pointer speed, acceleration, scrolling and tap to click"))
-        .keywords("mouse touchpad trackpad pointer speed sensitivity acceleration accel flat adaptive scroll natural left handed tap click gestures disable while typing palm")
+        .keywords("mouse touchpad trackpad pointer speed sensitivity acceleration accel flat adaptive scroll natural inverted reverse macbook инверсия инвертировать скролл прокрутка направление тачпад колесо left handed tap click gestures disable while typing palm")
         .actions(super::system::edit())
         .detail(Detail::new().form({
             let model = model.clone();
             move |form, cx| input_form(form, &model, cx)
         }));
     if loaded && !has_touchpad {
-        item = item.accessory(Accessory::tag("no touchpad").color(Color::Muted));
+        item = item.accessory(Accessory::tag(tr("No touchpad", "Нет тачпада")).color(Color::Muted));
     }
     item
 }
@@ -78,7 +79,10 @@ fn footer(form: &mut Form, model: &InputModel) {
 }
 
 fn accel_options() -> Vec<SharedString> {
-    vec!["Adaptive".into(), "Flat".into()]
+    vec![
+        tr("Adaptive", "Адаптивное").into(),
+        tr("Flat", "Постоянное").into(),
+    ]
 }
 
 fn accel_index(profile: AccelProfile) -> Option<usize> {
@@ -101,8 +105,11 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
     let m = model.read(cx);
     rows::title(
         form,
-        crate::language::text("Mouse"),
-        "How the pointer follows an external mouse and how it scrolls",
+        tr("Scroll direction", "Направление прокрутки"),
+        tr(
+            "Set the touchpad and mouse wheel separately",
+            "Для тачпада и колеса мыши отдельно",
+        ),
     );
     if m.backend == InputBackend::Unsupported {
         rows::note(form, m.backend.persistence_note(), Color::Warning);
@@ -115,6 +122,56 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
         return false;
     };
     let p = &loaded.settings.pointer;
+    let natural = loaded.settings.touchpad.natural_scroll;
+    rows::toggle(
+        form,
+        "tp-natural",
+        tr("Invert touchpad scrolling", "Инверсия прокрутки тачпада"),
+        if natural {
+            tr(
+                "Swipe up to move content up, like on a MacBook",
+                "Пальцы вверх — содержимое вверх, как на MacBook",
+            )
+        } else {
+            tr(
+                "Swipe up to move content down",
+                "Пальцы вверх — содержимое вниз",
+            )
+        },
+        natural,
+        {
+            let model = model.clone();
+            move |v, cx| model.update(cx, |m, cx| m.change(Change::TouchpadNaturalScroll(v), cx))
+        },
+        cx,
+    );
+    rows::toggle(
+        form,
+        "mouse-natural",
+        tr("Invert mouse wheel", "Инверсия колеса мыши"),
+        if p.natural_scroll {
+            tr(
+                "Wheel up moves content up",
+                "Колесо вверх — содержимое вверх",
+            )
+        } else {
+            tr(
+                "Wheel up moves content down",
+                "Колесо вверх — содержимое вниз",
+            )
+        },
+        p.natural_scroll,
+        {
+            let model = model.clone();
+            move |v, cx| model.update(cx, |m, cx| m.change(Change::PointerNaturalScroll(v), cx))
+        },
+        cx,
+    );
+    rows::title(
+        form,
+        crate::language::text("Mouse"),
+        tr("Pointer and wheel", "Указатель и колесо"),
+    );
 
     rows::heading(form, crate::language::text("Movement"));
     rows::number(
@@ -140,7 +197,10 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
         form,
         "mouse-accel",
         crate::language::text("Acceleration"),
-        "Adaptive speeds the pointer up with the hand; flat keeps it 1:1",
+        tr(
+            "Adaptive speeds the pointer up with the hand; flat keeps it 1:1",
+            "Адаптивное ускорение зависит от скорости движения мыши",
+        ),
         accel_options(),
         accel_index(p.accel_profile),
         {
@@ -167,18 +227,6 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
     );
 
     rows::heading(form, crate::language::text("Scrolling"));
-    rows::toggle(
-        form,
-        "mouse-natural",
-        crate::language::text("Natural scrolling"),
-        crate::language::text("Content follows the wheel, like on a phone"),
-        p.natural_scroll,
-        {
-            let model = model.clone();
-            move |v, cx| model.update(cx, |m, cx| m.change(Change::PointerNaturalScroll(v), cx))
-        },
-        cx,
-    );
     rows::number(
         form,
         Number {
@@ -220,7 +268,10 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     if !loaded.has_touchpad {
         rows::note(
             form,
-            "No touchpad was found; these settings apply when one is connected.",
+            tr(
+                "No touchpad was found; these settings apply when one is connected.",
+                "Настройки применятся при подключении тачпада",
+            ),
             Color::Warning,
         );
     }
@@ -254,7 +305,10 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         form,
         "tp-click-method",
         crate::language::text("Press to click"),
-        "Corners of the pad for right click, or the number of fingers",
+        tr(
+            "Corners of the pad for right click, or the number of fingers",
+            "Правый клик по углу тачпада или двумя пальцами",
+        ),
         vec![
             crate::language::text("Pad areas").into(),
             crate::language::text("Finger count").into(),
@@ -282,9 +336,10 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         form,
         "tp-dwt",
         crate::language::text("Disable while typing"),
-        crate::language::text(
+        crate::language::text(tr(
             "Ignore the touchpad while keys are pressed, so a palm does not move the pointer",
-        ),
+            "Блокировать случайные касания при наборе текста",
+        )),
         t.disable_while_typing,
         {
             let model = model.clone();
@@ -321,7 +376,10 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         form,
         "tp-accel",
         crate::language::text("Acceleration"),
-        "Adaptive speeds the pointer up with the finger; flat keeps it 1:1",
+        tr(
+            "Adaptive speeds the pointer up with the finger; flat keeps it 1:1",
+            "Адаптивное ускорение зависит от скорости движения пальца",
+        ),
         accel_options(),
         accel_index(t.accel_profile),
         {
@@ -336,18 +394,6 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     );
 
     rows::heading(form, crate::language::text("Scrolling"));
-    rows::toggle(
-        form,
-        "tp-natural",
-        crate::language::text("Natural scrolling"),
-        crate::language::text("Content follows the fingers, like on a phone"),
-        t.natural_scroll,
-        {
-            let model = model.clone();
-            move |v, cx| model.update(cx, |m, cx| m.change(Change::TouchpadNaturalScroll(v), cx))
-        },
-        cx,
-    );
     rows::number(
         form,
         Number {
