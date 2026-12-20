@@ -81,7 +81,11 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     }
     match &m.state {
         State::Loading => {
-            rows::note(form, "Reading the current settings…", Color::Muted);
+            rows::note(
+                form,
+                crate::language::text("Reading the current settings…"),
+                Color::Muted,
+            );
             return;
         }
         State::Failed(err) => {
@@ -106,7 +110,7 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::action(
         form,
         crate::language::text("Add layout…"),
-        "Pick another language from the system's list",
+        crate::language::text("Pick another language from the system's list"),
         {
             let model = model.clone();
             move |_, cx| Outcome::Push(LayoutPicker::open(model.clone(), cx))
@@ -314,9 +318,9 @@ fn layout_row(
         let total = labels.len();
         Action::new(
             if forward {
-                "Next variant"
+                crate::language::text("Next variant")
             } else {
-                "Previous variant"
+                crate::language::text("Previous variant")
             },
             move |_, cx| {
                 if total > 1 {
@@ -336,7 +340,7 @@ fn layout_row(
     if index > 0 {
         let move_up = move_up.clone();
         panel = panel.action(
-            Action::new("Move up", move |_, cx| {
+            Action::new(crate::language::text("Move up"), move |_, cx| {
                 move_up(cx);
                 Outcome::Stay
             })
@@ -346,7 +350,7 @@ fn layout_row(
     if count > 1 {
         let remove = remove.clone();
         panel = panel.action(
-            Action::new("Remove layout", move |_, cx| {
+            Action::new(crate::language::text("Remove layout"), move |_, cx| {
                 remove(cx);
                 Outcome::Stay
             })
@@ -359,7 +363,7 @@ fn layout_row(
         control_frame(
             row,
             if index == 0 {
-                "The default layout. ← → change its variant."
+                crate::language::text("The default layout. ← → change its variant.")
             } else {
                 "← → change its variant. Tab for move and remove."
             },
@@ -375,7 +379,7 @@ fn typing_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::title(
         form,
         crate::language::text("Typing"),
-        "What happens when a key is held down",
+        crate::language::text("What happens when a key is held down"),
     );
     if m.backend == InputBackend::Unsupported {
         rows::note(form, m.backend.persistence_note(), Color::Warning);
@@ -384,25 +388,25 @@ fn typing_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     let Some(loaded) = m.loaded() else {
         let text = match &m.state {
             State::Failed(err) => format!("Could not read the settings: {err}"),
-            _ => "Reading the current settings…".to_string(),
+            _ => crate::language::text("Reading the current settings…").to_string(),
         };
         rows::note(form, text, Color::Muted);
         return;
     };
     let k = &loaded.settings.keyboard;
 
-    rows::heading(form, "Key repeat");
+    rows::heading(form, crate::language::text("Key repeat"));
     rows::number(
         form,
         Number {
             id: "kb-delay".into(),
-            label: "Delay",
-            description: "How long a key is held before it starts repeating",
+            label: crate::language::text("Delay"),
+            description: crate::language::text("How long a key is held before it starts repeating"),
             value: f64::from(k.repeat_delay),
             min: 100.0,
             max: 1500.0,
             step: 10.0,
-            unit: Some("ms"),
+            unit: Some(crate::language::text("ms")),
             default: 600.0,
         },
         {
@@ -419,13 +423,13 @@ fn typing_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         form,
         Number {
             id: "kb-rate".into(),
-            label: "Rate",
-            description: "How many characters a held key types per second",
+            label: crate::language::text("Rate"),
+            description: crate::language::text("How many characters a held key types per second"),
             value: f64::from(k.repeat_rate),
             min: 1.0,
             max: 100.0,
             step: 1.0,
-            unit: Some("per second"),
+            unit: Some(crate::language::text("per second")),
             default: 25.0,
         },
         {
@@ -462,7 +466,7 @@ impl CapsLock {
             Self::Default => "Caps Lock",
             Self::Escape => "Escape",
             Self::Ctrl => "Ctrl",
-            Self::Off => "Nothing",
+            Self::Off => crate::language::text("Nothing"),
         }
     }
 
@@ -512,8 +516,8 @@ impl LayoutPicker {
 impl LauncherPage for LayoutPicker {
     fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
         let list = List::new()
-            .title("Add layout")
-            .placeholder("Search languages…");
+            .title(crate::language::text("Add layout"))
+            .placeholder(crate::language::text("Search languages…"));
         let Some(loaded) = self.model.read(cx).loaded() else {
             return list
                 .empty(
@@ -545,7 +549,7 @@ impl LauncherPage for LayoutPicker {
             }
             item.actions(ActionPanel::new().action(Action::new(
                 if has_variants {
-                    "Choose variant…"
+                    crate::language::text("Choose variant…")
                 } else {
                     crate::language::text("Add")
                 },
@@ -648,7 +652,7 @@ impl LauncherPage for VariantPicker {
         }));
         List::new()
             .title(format!("{name}: variant"))
-            .placeholder("Search variants…")
+            .placeholder(crate::language::text("Search variants…"))
             .section(Section::new(crate::language::text("Variants")).items(items))
             .into()
     }

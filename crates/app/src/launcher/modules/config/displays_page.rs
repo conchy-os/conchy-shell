@@ -15,12 +15,12 @@ const SCALES: [f64; 7] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
 pub(super) fn rotation_label(transform: u16) -> &'static str {
     match transform {
-        0 => "Normal",
+        0 => crate::language::text("Normal"),
         1 => "90°",
         2 => "180°",
         3 => "270°",
-        4..=7 => "Flipped",
-        _ => "Normal",
+        4..=7 => crate::language::text("Flipped"),
+        _ => crate::language::text("Normal"),
     }
 }
 
@@ -103,7 +103,7 @@ fn displays_form(form: &mut Form, model: &Entity<DisplayModel>, cx: &App) {
             rows::title(form, crate::language::text("Displays & Monitors"), "");
             rows::note(
                 form,
-                "The compositor reported no video outputs.",
+                crate::language::text("The compositor reported no video outputs."),
                 Color::Muted,
             );
             return;
@@ -114,15 +114,17 @@ fn displays_form(form: &mut Form, model: &Entity<DisplayModel>, cx: &App) {
     rows::title(
         form,
         crate::language::text("Displays & Monitors"),
-        "Changes apply at once; keep them within 15 seconds or they are undone",
+        crate::language::text(
+            "Changes apply at once; keep them within 15 seconds or they are undone",
+        ),
     );
     // The countdown, first, so Enter keeps the setup.
     if let Some(revert) = &m.revert {
         let (keep, undo) = (model.clone(), model.clone());
         rows::action(
             form,
-            "Keep these settings",
-            "The screen looks right: do not go back",
+            crate::language::text("Keep these settings"),
+            crate::language::text("The screen looks right: do not go back"),
             move |_, cx| {
                 keep.update(cx, |m, cx| m.keep(cx));
                 Outcome::Stay
@@ -160,7 +162,7 @@ fn profiles_form(form: &mut Form, model: &Entity<DisplayModel>, cx: &App) {
     let monitors = m.monitors();
     rows::title(
         form,
-        "Display profiles",
+        crate::language::text("Display profiles"),
         "A profile remembers every display's mode, scale, rotation and position, and which \
          monitors were connected. It is applied by itself when exactly those monitors are \
          connected again, in whichever port, and when the shell starts.",
@@ -176,15 +178,15 @@ fn profiles_form(form: &mut Form, model: &Entity<DisplayModel>, cx: &App) {
     let save_model = model.clone();
     rows::action(
         form,
-        "Save current setup as a profile…",
+        crate::language::text("Save current setup as a profile…"),
         "Remember these displays, their modes, scales and arrangement",
         move |_, cx| {
             let model = save_model.clone();
             PromptPage::ask(
                 cx,
-                "Save display profile",
-                "Name this setup…",
-                "Save as",
+                crate::language::text("Save display profile"),
+                crate::language::text("Name this setup…"),
+                crate::language::text("Save as"),
                 next_name.clone(),
                 move |name| {
                     if name.len() > 60 {
@@ -203,10 +205,14 @@ fn profiles_form(form: &mut Form, model: &Entity<DisplayModel>, cx: &App) {
     );
 
     if m.profiles.is_empty() {
-        rows::note(form, "No profiles saved yet.", Color::Muted);
+        rows::note(
+            form,
+            crate::language::text("No profiles saved yet."),
+            Color::Muted,
+        );
         return;
     }
-    rows::heading(form, "Saved");
+    rows::heading(form, crate::language::text("Saved"));
     for profile in &m.profiles {
         let name = profile.name.clone();
         let fits = profile.fits(monitors);
@@ -330,10 +336,10 @@ impl Side {
 
     fn label(self) -> &'static str {
         match self {
-            Self::RightOf => "Right of",
-            Self::LeftOf => "Left of",
-            Self::Above => "Above",
-            Self::Below => "Below",
+            Self::RightOf => crate::language::text("Right of"),
+            Self::LeftOf => crate::language::text("Left of"),
+            Self::Above => crate::language::text("Above"),
+            Self::Below => crate::language::text("Below"),
         }
     }
 }
@@ -353,14 +359,18 @@ pub(super) fn place(me: &Monitor, other: &Monitor, side: Side) -> (i32, i32) {
 fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &App) {
     let m = model.read(cx);
     let Some(mon) = m.monitor(name) else {
-        rows::title(form, name, "This display is not connected any more");
+        rows::title(
+            form,
+            name,
+            crate::language::text("This display is not connected any more"),
+        );
         return;
     };
     rows::title(
         form,
         &title_of(mon),
         if mon.is_focused {
-            "Focused display"
+            crate::language::text("Focused display")
         } else {
             ""
         },
@@ -384,8 +394,8 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
         rows::toggle(
             form,
             format!("disp-on-{name}"),
-            "Display on",
-            "Turn this screen off or back on",
+            crate::language::text("Display on"),
+            crate::language::text("Turn this screen off or back on"),
             !mon.is_disabled,
             on_off,
             cx,
@@ -393,14 +403,14 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
     } else {
         rows::note(
             form,
-            "This is the only display on, so it cannot be turned off.",
+            crate::language::text("This is the only display on, so it cannot be turned off."),
             Color::Muted,
         );
     }
     if mon.is_disabled {
         rows::note(
             form,
-            "Turn the display on to change its settings.",
+            crate::language::text("Turn the display on to change its settings."),
             Color::Muted,
         );
         footer(form, m);
@@ -412,7 +422,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
     if mon.available_modes.is_empty() {
         rows::note(
             form,
-            "The compositor did not list the modes of this display.",
+            crate::language::text("The compositor did not list the modes of this display."),
             Color::Muted,
         );
     } else {
@@ -455,7 +465,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
             form,
             format!("disp-res-{name}"),
             crate::language::text("Resolution"),
-            "The size of the picture in pixels; the largest is the sharpest",
+            crate::language::text("The size of the picture in pixels; the largest is the sharpest"),
             labels,
             selected,
             pick_size,
@@ -495,7 +505,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
             form,
             format!("disp-rate-{name}"),
             crate::language::text("Refresh rate"),
-            "How many times a second the picture is redrawn",
+            crate::language::text("How many times a second the picture is redrawn"),
             rate_labels,
             rate_selected,
             pick_rate,
@@ -504,7 +514,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
     }
 
     // Scale and rotation.
-    rows::heading(form, "Size & orientation");
+    rows::heading(form, crate::language::text("Size & orientation"));
     let scale_selected = SCALES
         .iter()
         .position(|s| (s - f64::from(mon.scale)).abs() < 0.01);
@@ -512,7 +522,9 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
         form,
         format!("disp-scale-{name}"),
         crate::language::text("Scale"),
-        "Makes everything bigger on a dense screen. Fractions may blur older apps",
+        crate::language::text(
+            "Makes everything bigger on a dense screen. Fractions may blur older apps",
+        ),
         SCALES
             .iter()
             .map(|s| SharedString::from(format!("{}%", (s * 100.0).round() as i32)))
@@ -533,7 +545,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
         form,
         format!("disp-rot-{name}"),
         crate::language::text("Rotation"),
-        "Turn the picture for a screen that stands on its side",
+        crate::language::text("Turn the picture for a screen that stands on its side"),
         (0..4)
             .map(|t| SharedString::from(rotation_label(t)))
             .collect(),
@@ -557,7 +569,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
         .filter(|o| o.name != mon.name && !o.is_disabled)
         .collect();
     if !neighbours.is_empty() {
-        rows::heading(form, "Arrangement");
+        rows::heading(form, crate::language::text("Arrangement"));
         let mut labels: Vec<SharedString> = Vec::new();
         let mut spots: Vec<(i32, i32)> = Vec::new();
         for other in &neighbours {
@@ -571,7 +583,9 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
             form,
             format!("disp-pos-{name}"),
             crate::language::text("Position"),
-            "Where this screen sits next to the others; the pointer crosses between them there",
+            crate::language::text(
+                "Where this screen sits next to the others; the pointer crosses between them there",
+            ),
             labels,
             selected,
             {
@@ -604,13 +618,13 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
     }
 
     // Variable refresh rate.
-    rows::heading(form, "Adaptive sync");
+    rows::heading(form, crate::language::text("Adaptive sync"));
     if mon.vrr_supported {
         rows::toggle(
             form,
             format!("disp-vrr-{name}"),
-            "Variable refresh rate",
-            "The screen waits for each frame: smoother games and video",
+            crate::language::text("Variable refresh rate"),
+            crate::language::text("The screen waits for each frame: smoother games and video"),
             mon.vrr_enabled,
             {
                 let (model, name) = (model.clone(), name.to_string());
@@ -627,7 +641,7 @@ fn monitor_form(form: &mut Form, model: &Entity<DisplayModel>, name: &str, cx: &
     } else {
         rows::note(
             form,
-            "This display does not support variable refresh rate.",
+            crate::language::text("This display does not support variable refresh rate."),
             Color::Muted,
         );
     }

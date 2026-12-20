@@ -900,10 +900,16 @@ impl Launcher {
                 .metas
                 .iter()
                 .find(|m| m.id == "help")
-                .map(|m| format!("{}  Commands", m.prefix))
+                .map(|m| {
+                    format!(
+                        "{}  {}",
+                        m.prefix,
+                        crate::language::tr("Commands", "Команды")
+                    )
+                })
                 .unwrap_or_default();
         }
-        "↑ ↓  Navigate".into()
+        crate::language::tr("↑ ↓  Navigate", "↑ ↓  Перемещение").into()
     }
 
     fn footer_right(&self) -> Vec<(SharedString, SharedString)> {
@@ -914,7 +920,10 @@ impl Launcher {
         };
         if self.menu.is_some() {
             return vec![
-                ("Run".into(), "Enter".into()),
+                (
+                    crate::language::tr("Run", "Выполнить").into(),
+                    "Enter".into(),
+                ),
                 (crate::language::text("Close").into(), "Esc".into()),
             ];
         }

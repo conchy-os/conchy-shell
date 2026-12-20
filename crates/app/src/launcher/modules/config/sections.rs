@@ -712,7 +712,12 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
     let field = match id {
         "apps" => Field::nested("apps", "Apps", |m: &M| &m.apps, |m: &mut M| &mut m.apps),
         "shell" => Field::nested("shell", "Shell", |m: &M| &m.shell, |m: &mut M| &mut m.shell),
-        "web" => Field::nested("web", "Web", |m: &M| &m.web, |m: &mut M| &mut m.web),
+        "web" => Field::nested(
+            "web",
+            crate::language::text("Web"),
+            |m: &M| &m.web,
+            |m: &mut M| &mut m.web,
+        ),
         "wallpaper" => Field::nested(
             "wallpaper",
             crate::language::text("Wallpaper"),
@@ -727,7 +732,7 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
         ),
         "services" => Field::nested(
             "services",
-            "Services",
+            crate::language::text("Services"),
             |m: &M| &m.services,
             |m: &mut M| &mut m.services,
         ),
@@ -741,11 +746,16 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
         "mpris" => Field::nested("mpris", "Media", |m: &M| &m.mpris, |m: &mut M| &mut m.mpris),
         "equalizer" => Field::nested(
             "equalizer",
-            "Equalizer",
+            crate::language::text("Equalizer"),
             |m: &M| &m.equalizer,
             |m: &mut M| &mut m.equalizer,
         ),
-        "mic" => Field::nested("mic", "Microphone", |m: &M| &m.mic, |m: &mut M| &mut m.mic),
+        "mic" => Field::nested(
+            "mic",
+            crate::language::text("Microphone"),
+            |m: &M| &m.mic,
+            |m: &mut M| &mut m.mic,
+        ),
         "calculator" => Field::nested(
             "calculator",
             crate::language::text("Calculator"),
@@ -764,7 +774,12 @@ fn module_field(id: &str) -> Option<Field<LauncherModulesConfig>> {
             |m: &M| &m.config,
             |m: &mut M| &mut m.config,
         ),
-        "help" => Field::nested("help", "Help", |m: &M| &m.help, |m: &mut M| &mut m.help),
+        "help" => Field::nested(
+            "help",
+            crate::language::text("Help"),
+            |m: &M| &m.help,
+            |m: &mut M| &mut m.help,
+        ),
         "calendar" => Field::nested(
             "calendar",
             crate::language::text("Calendar"),
@@ -843,15 +858,15 @@ macro_rules! prefix_only {
 }
 
 prefix_only! {
-    ServicesConfig => "Services",
+    ServicesConfig => crate::language::text("Services"),
     PowerConfig => crate::language::text("Power"),
     SysInfoConfig => crate::language::text("System info"),
     MprisConfig => crate::language::text("Media"),
-    EqualizerConfig => "Equalizer",
-    MicConfig => "Microphone",
+    EqualizerConfig => crate::language::text("Equalizer"),
+    MicConfig => crate::language::text("Microphone"),
     CalculatorConfig => crate::language::text("Calculator"),
-    HelpConfig => "Help",
-    WebConfig => "Web",
+    HelpConfig => crate::language::text("Help"),
+    WebConfig => crate::language::text("Web"),
     CalendarConfig => crate::language::text("Calendar"),
     SnapshotsConfig => "Snapshots",
     PackagesModuleConfig => "Packages",

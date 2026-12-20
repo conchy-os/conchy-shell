@@ -40,7 +40,11 @@ fn input_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
 fn status(form: &mut Form, model: &InputModel) -> bool {
     match &model.state {
         State::Loading => {
-            rows::note(form, "Reading the current settings…", Color::Muted);
+            rows::note(
+                form,
+                crate::language::text("Reading the current settings…"),
+                Color::Muted,
+            );
             false
         }
         State::Failed(err) => {
@@ -59,7 +63,18 @@ fn footer(form: &mut Form, model: &InputModel) {
     if let Some(err) = &model.error {
         rows::note(form, format!("Could not apply: {err}"), Color::Error);
     }
-    rows::note(form, model.backend.persistence_note(), Color::Muted);
+    rows::note(
+        form,
+        if model.backend == InputBackend::ConchyWm {
+            crate::language::tr(
+                model.backend.persistence_note(),
+                "Изменения применяются сразу",
+            )
+        } else {
+            model.backend.persistence_note()
+        },
+        Color::Muted,
+    );
 }
 
 fn accel_options() -> Vec<SharedString> {
@@ -101,13 +116,13 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
     };
     let p = &loaded.settings.pointer;
 
-    rows::heading(form, "Movement");
+    rows::heading(form, crate::language::text("Movement"));
     rows::number(
         form,
         Number {
             id: "mouse-speed".into(),
-            label: "Pointer speed",
-            description: "Slower on the left, faster on the right",
+            label: crate::language::text("Pointer speed"),
+            description: crate::language::text("Slower on the left, faster on the right"),
             value: p.speed,
             min: -1.0,
             max: 1.0,
@@ -124,7 +139,7 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
     rows::choice(
         form,
         "mouse-accel",
-        "Acceleration",
+        crate::language::text("Acceleration"),
         "Adaptive speeds the pointer up with the hand; flat keeps it 1:1",
         accel_options(),
         accel_index(p.accel_profile),
@@ -141,8 +156,8 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
     rows::toggle(
         form,
         "mouse-left-handed",
-        "Left-handed",
-        "Swap the left and right buttons",
+        crate::language::text("Left-handed"),
+        crate::language::text("Swap the left and right buttons"),
         p.left_handed,
         {
             let model = model.clone();
@@ -156,7 +171,7 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
         form,
         "mouse-natural",
         crate::language::text("Natural scrolling"),
-        "Content follows the wheel, like on a phone",
+        crate::language::text("Content follows the wheel, like on a phone"),
         p.natural_scroll,
         {
             let model = model.clone();
@@ -168,8 +183,8 @@ fn pointer_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) -> bool {
         form,
         Number {
             id: "mouse-scroll".into(),
-            label: "Scroll speed",
-            description: "How far one wheel step scrolls",
+            label: crate::language::text("Scroll speed"),
+            description: crate::language::text("How far one wheel step scrolls"),
             value: p.scroll_speed,
             min: 0.1,
             max: 5.0,
@@ -191,7 +206,7 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::title(
         form,
         crate::language::text("Touchpad"),
-        "Taps, scrolling and speed of the built-in touchpad",
+        crate::language::text("Taps, scrolling and speed of the built-in touchpad"),
     );
     if m.backend == InputBackend::Unsupported {
         rows::note(form, m.backend.persistence_note(), Color::Warning);
@@ -210,12 +225,12 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         );
     }
 
-    rows::heading(form, "Clicking");
+    rows::heading(form, crate::language::text("Clicking"));
     rows::toggle(
         form,
         "tp-tap",
         crate::language::text("Tap to click"),
-        "A light tap counts as a click; two fingers as a right click",
+        crate::language::text("A light tap counts as a click; two fingers as a right click"),
         t.tap_to_click,
         {
             let model = model.clone();
@@ -226,8 +241,8 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::toggle(
         form,
         "tp-drag",
-        "Tap and drag",
-        "Tap, then touch again and move to drag",
+        crate::language::text("Tap and drag"),
+        crate::language::text("Tap, then touch again and move to drag"),
         t.tap_and_drag,
         {
             let model = model.clone();
@@ -238,9 +253,12 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::choice(
         form,
         "tp-click-method",
-        "Press to click",
+        crate::language::text("Press to click"),
         "Corners of the pad for right click, or the number of fingers",
-        vec!["Pad areas".into(), "Finger count".into()],
+        vec![
+            crate::language::text("Pad areas").into(),
+            crate::language::text("Finger count").into(),
+        ],
         Some(match t.click_method {
             ClickMethod::ButtonAreas => 0,
             ClickMethod::Clickfinger => 1,
@@ -263,8 +281,10 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::toggle(
         form,
         "tp-dwt",
-        "Disable while typing",
-        "Ignore the touchpad while keys are pressed, so a palm does not move the pointer",
+        crate::language::text("Disable while typing"),
+        crate::language::text(
+            "Ignore the touchpad while keys are pressed, so a palm does not move the pointer",
+        ),
         t.disable_while_typing,
         {
             let model = model.clone();
@@ -277,13 +297,13 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         cx,
     );
 
-    rows::heading(form, "Movement");
+    rows::heading(form, crate::language::text("Movement"));
     rows::number(
         form,
         Number {
             id: "tp-speed".into(),
-            label: "Pointer speed",
-            description: "Slower on the left, faster on the right",
+            label: crate::language::text("Pointer speed"),
+            description: crate::language::text("Slower on the left, faster on the right"),
             value: t.speed,
             min: -1.0,
             max: 1.0,
@@ -300,7 +320,7 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     rows::choice(
         form,
         "tp-accel",
-        "Acceleration",
+        crate::language::text("Acceleration"),
         "Adaptive speeds the pointer up with the finger; flat keeps it 1:1",
         accel_options(),
         accel_index(t.accel_profile),
@@ -320,7 +340,7 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         form,
         "tp-natural",
         crate::language::text("Natural scrolling"),
-        "Content follows the fingers, like on a phone",
+        crate::language::text("Content follows the fingers, like on a phone"),
         t.natural_scroll,
         {
             let model = model.clone();
@@ -332,8 +352,8 @@ fn touchpad_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
         form,
         Number {
             id: "tp-scroll".into(),
-            label: "Scroll speed",
-            description: "How far a two-finger swipe scrolls",
+            label: crate::language::text("Scroll speed"),
+            description: crate::language::text("How far a two-finger swipe scrolls"),
             value: t.scroll_speed,
             min: 0.1,
             max: 5.0,

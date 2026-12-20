@@ -55,27 +55,47 @@ impl LanguagePage {
 pub fn item(page: &Entity<LanguagePage>) -> Item {
     let page = page.clone();
     let title = tr("Language", "Язык");
-    Item::new("language",title)
+    Item::new("language", title)
         .subtitle(tr("Desktop and applications", "Рабочий стол и приложения"))
         .icon(IconName::Languages)
         .keywords("language locale english russian язык русский английский интерфейс")
         .actions(super::system::edit())
-        .detail(Detail::new().form(move |form,cx|{
-            let this=page.read(cx);
-            let owner=page.clone();
-            rows::title(form,title,tr("Sign out and back in to apply. Your keyboard layouts stay the same.", "Изменения вступят в силу при следующем входе. Раскладки клавиатуры сохранятся."));
-            rows::choice(form,"interface-language",tr("Interface language","Язык интерфейса"),tr("For this account","Для этой учётной записи"),
-                vec![tr("System default","Как в системе").into(),"English".into(),"Русский".into()],
-                Some(this.selected),move |ix,cx| {
-                owner.update(cx, |p,cx| {
-                    match persist(&ConfigStore::open(None),ix) {
-                        Ok(())=>{p.selected=ix;p.error=None;},
-                        Err(e)=>p.error=Some(e.to_string()),
-                    }
-                    cx.notify();
-                });
-            },cx);
-            if let Some(e)=&this.error {rows::note(form,e.clone(),Color::Warning);}
+        .detail(Detail::new().form(move |form, cx| {
+            let this = page.read(cx);
+            let owner = page.clone();
+            let hint = tr(
+                "Applies at next login. Keyboard layouts stay the same.",
+                "Применится при следующем входе. Раскладки клавиатуры сохранятся.",
+            );
+            rows::title(form, title, hint);
+            rows::choice(
+                form,
+                "interface-language",
+                tr("Interface language", "Язык интерфейса"),
+                tr("For this account", "Для этой учётной записи"),
+                vec![
+                    tr("System default", "Как в системе").into(),
+                    "English".into(),
+                    "Русский".into(),
+                ],
+                Some(this.selected),
+                move |ix, cx| {
+                    owner.update(cx, |p, cx| {
+                        match persist(&ConfigStore::open(None), ix) {
+                            Ok(()) => {
+                                p.selected = ix;
+                                p.error = None;
+                            }
+                            Err(e) => p.error = Some(e.to_string()),
+                        }
+                        cx.notify();
+                    });
+                },
+                cx,
+            );
+            if let Some(e) = &this.error {
+                rows::note(form, e.clone(), Color::Warning);
+            }
         }))
 }
 
