@@ -73,10 +73,11 @@ impl BluetoothDbus<'_> {
 
     /// Set the Bluetooth adapter power state.
     pub async fn set_powered(&self, value: bool) -> zbus::Result<()> {
-        if let Some(adapter) = &self.adapter {
-            adapter.set_powered(value).await?;
-        }
-        Ok(())
+        self.adapter
+            .as_ref()
+            .ok_or_else(|| zbus::Error::Failure("No Bluetooth adapter available".into()))?
+            .set_powered(value)
+            .await
     }
 
     /// Get adapter name, address, and discoverable status.

@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::task::AbortHandle;
-use tracing::{debug, error, warn};
+use tracing::{debug, error};
 
 use crate::lifecycle::{Lifecycle, ManagedService, RunToken};
 
@@ -72,10 +72,7 @@ impl BluetoothSubscriber {
                 set_bluetooth_power(powered).await?;
             }
             BluetoothCommand::Toggle => {
-                let current_active = {
-                    let data = self.data.lock_ref();
-                    data.state == BluetoothState::Active
-                };
+                let current_active = bluetooth.state().await? == BluetoothState::Active;
                 let target = !current_active;
                 debug!("Toggling Bluetooth: {} -> {}", current_active, target);
                 set_bluetooth_power(target).await?;
@@ -90,10 +87,14 @@ impl BluetoothSubscriber {
             }
             BluetoothCommand::StartDiscovery => {
                 debug!("Starting Bluetooth discovery");
+                if bluetooth.state().await? != BluetoothState::Active {
+                    set_bluetooth_power(true).await?;
+                }
                 bluetooth.start_discovery().await?;
 
                 // Auto-stop discovery after 15 seconds, unless the run ends first.
                 let token = token.clone();
+                let conn = conn.clone();
                 let timer = tokio::spawn(async move {
                     token
                         .run_until_cancelled(async {
@@ -132,6 +133,10 @@ impl BluetoothSubscriber {
             }
         }
 
+        // Some adapters coalesce transitions or appear after the listener starts.
+        if token.alive() {
+            self.data.set_neq(fetch_bluetooth_data(&conn).await?);
+        }
         Ok(())
     }
 }
@@ -183,7 +188,9 @@ fn unblock_rfkill_bluetooth() {
 async fn set_bluetooth_power(target_powered: bool) -> anyhow::Result<()> {
     if target_powered {
         // 1. Unblock rfkill first
-        unblock_rfkill_bluetooth();
+        if check_rfkill_soft_block() {
+            unblock_rfkill_bluetooth();
+        }
 
         // 2. Hardware may need 100-300ms to exit low-power state. Retry setting powered:
         let conn = crate::bus::system().await?;
@@ -205,14 +212,13 @@ async fn set_bluetooth_power(target_powered: bool) -> anyhow::Result<()> {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        if let Some(e) = last_err {
-            warn!("Failed to power on Bluetooth adapter after retries: {e}");
-        }
+        return Err(last_err
+            .map(anyhow::Error::from)
+            .unwrap_or_else(|| anyhow::anyhow!("No Bluetooth adapter available")))
+        .context("Powering on Bluetooth");
     } else {
         let conn = crate::bus::system().await?;
-        if let Ok(bt) = BluetoothDbus::new(&conn).await {
-            let _ = bt.set_powered(false).await;
-        }
+        BluetoothDbus::new(&conn).await?.set_powered(false).await?;
     }
     Ok(())
 }
@@ -361,10 +367,14 @@ async fn run_listener(data: Mutable<BluetoothData>, conn: zbus::Connection) -> a
                     match interface.as_str() {
                         "org.bluez.Device1" | "org.bluez.Battery1" => Some("device changed"),
                         "org.bluez.Adapter1"
-                            if changed.contains_key("Discoverable")
-                                || invalidated.iter().any(|key| key == "Discoverable") =>
+                            if ["Discoverable", "Powered", "Discovering"]
+                                .iter()
+                                .any(|key| {
+                                    changed.contains_key(*key)
+                                        || invalidated.iter().any(|k| k == *key)
+                                }) =>
                         {
-                            Some("discoverable state changed")
+                            Some("adapter state changed")
                         }
                         _ => None,
                     }
@@ -372,23 +382,6 @@ async fn run_listener(data: Mutable<BluetoothData>, conn: zbus::Connection) -> a
             })
             .boxed(),
     );
-
-    if let Some(adapter) = &bluetooth.adapter {
-        changes.push(
-            adapter
-                .receive_powered_changed()
-                .await
-                .map(|_| "powered state changed")
-                .boxed(),
-        );
-        changes.push(
-            adapter
-                .receive_discovering_changed()
-                .await
-                .map(|_| "discovering state changed")
-                .boxed(),
-        );
-    }
 
     if let Some(rfkill) = rfkill_changes() {
         changes.push(rfkill);

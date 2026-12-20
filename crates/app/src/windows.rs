@@ -549,7 +549,12 @@ impl ShellWindows {
             window_background: crate::gpu_env::window_background_appearance(),
             kind: WindowKind::LayerShell(LayerShellOptions {
                 namespace: config.namespace,
-                layer: Layer::Overlay,
+                // Keep quick settings with the bar, below fullscreen clients.
+                layer: if panel_id == "control-center" {
+                    Layer::Top
+                } else {
+                    Layer::Overlay
+                },
                 anchor: config.anchor,
                 exclusive_zone: None,
                 margin: Some((
