@@ -1432,7 +1432,7 @@ impl Render for Launcher {
         let chrome = self.body.as_ref().map(Body::chrome);
         let badge = chrome
             .and_then(|chrome| chrome.title.clone())
-            .unwrap_or_else(|| self.metas[self.route.module].name.into());
+            .unwrap_or_else(|| crate::language::text(self.metas[self.route.module].name).into());
         let loading = chrome.is_some_and(|chrome| chrome.loading);
         let masked_input = chrome.is_some_and(|chrome| chrome.masked_input);
         let header = self

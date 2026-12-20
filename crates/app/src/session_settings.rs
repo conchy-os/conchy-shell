@@ -204,11 +204,22 @@ fn check_session_restore_prompt(cx: &mut App) {
         if let Some((workspaces, windows)) = prompt {
             notif.post_local_actions(
                 services::LocalSlot::SessionRestorePrompt,
-                "Restore previous layout?".into(),
-                format!("Windows: {windows}  ·  Workspaces: {workspaces}"),
+                crate::language::tr("Restore previous layout?", "Вернуть окна прошлого сеанса?")
+                    .into(),
+                if crate::language::russian() {
+                    format!("Окон {windows}  ·  Рабочих столов {workspaces}")
+                } else {
+                    format!("Windows: {windows}  ·  Workspaces: {workspaces}")
+                },
                 vec![
-                    ("restore-session".into(), "Restore".into()),
-                    ("dismiss-session".into(), "Dismiss".into()),
+                    (
+                        "restore-session".into(),
+                        crate::language::tr("Restore", "Восстановить").into(),
+                    ),
+                    (
+                        "dismiss-session".into(),
+                        crate::language::tr("Dismiss", "Пропустить").into(),
+                    ),
                 ],
             );
             cx.background_executor()

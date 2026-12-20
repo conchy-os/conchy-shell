@@ -179,7 +179,15 @@ fn layouts_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     if let Some(err) = &m.error {
         rows::note(form, format!("Could not apply: {err}"), Color::Error);
     }
-    rows::note(form, m.backend.persistence_note(), Color::Muted);
+    rows::note(
+        form,
+        if m.backend == InputBackend::ConchyWm {
+            crate::language::tr("Changes apply immediately", "Изменения применяются сразу")
+        } else {
+            m.backend.persistence_note()
+        },
+        Color::Muted,
+    );
 }
 
 /// One layout of the set: its name, its variant, and buttons to move or drop it.
@@ -197,6 +205,11 @@ fn layout_row(
     let name = catalog
         .layout_name(&entry.layout)
         .map_or_else(|| entry.layout.clone(), str::to_string);
+    let name = match (crate::language::russian(), entry.layout.as_str()) {
+        (true, "us") => "Английская (США)".to_owned(),
+        (true, "ru") => "Русская".to_owned(),
+        _ => name,
+    };
     let variants: Vec<_> = catalog.variants_of(&entry.layout).collect();
 
     let mut labels: Vec<SharedString> = vec![crate::language::text("Default").into()];
@@ -445,7 +458,15 @@ fn typing_form(form: &mut Form, model: &Entity<InputModel>, cx: &App) {
     if let Some(err) = &m.error {
         rows::note(form, format!("Could not apply: {err}"), Color::Error);
     }
-    rows::note(form, m.backend.persistence_note(), Color::Muted);
+    rows::note(
+        form,
+        if m.backend == InputBackend::ConchyWm {
+            crate::language::tr("Changes apply immediately", "Изменения применяются сразу")
+        } else {
+            m.backend.persistence_note()
+        },
+        Color::Muted,
+    );
 }
 
 // -- Caps Lock -----------------------------------------------------------------
