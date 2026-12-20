@@ -226,8 +226,10 @@ fn scan_application_dirs(dirs: &[PathBuf]) -> Vec<Application> {
                 // A user entry, including Hidden=true, masks the same desktop ID.
                 if path.extension().map(|e| e == "desktop").unwrap_or(false)
                     && seen.insert(entry.file_name())
-                    && path != std::path::Path::new("/usr/share/applications/btop.desktop")
                     && let Some(app) = parse_desktop_file(&path)
+                    // Older installations also have a Ghostty wrapper in XDG_DATA_HOME.
+                    && !(entry.file_name() == "btop.desktop"
+                        && (app.name.eq_ignore_ascii_case("btop++") || app.name.eq_ignore_ascii_case("btop")))
                 {
                     apps.push(app);
                 }
@@ -479,6 +481,19 @@ mod tests {
             app.launch_args().unwrap(),
             ["test-app", "$(touch should-not-exist)", ";"]
         );
+    }
+
+    #[test]
+    fn hide_stock_btop_and_legacy_ghostty_wrapper() {
+        let dir = tempfile::tempdir().unwrap();
+        for exec in ["btop", "ghostty -e btop"] {
+            fs::write(
+                dir.path().join("btop.desktop"),
+                format!("[Desktop Entry]\nName=btop++\nExec={exec}\n"),
+            )
+            .unwrap();
+            assert!(scan_application_dirs(&[dir.path().to_owned()]).is_empty());
+        }
     }
 
     #[test]
