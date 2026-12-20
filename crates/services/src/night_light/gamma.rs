@@ -2,7 +2,7 @@
 //! gamma LUTs across all active outputs, including hot-plugged monitors.
 
 use std::ffi::CString;
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::io::RawFd;
 use std::sync::mpsc;
@@ -198,6 +198,12 @@ impl GammaState {
 }
 
 fn upload_gamma(ctrl: &ZwlrGammaControlV1, size: usize, gains: [f64; 3]) -> Result<()> {
+    let file = gamma_file(size, gains)?;
+    ctrl.set_gamma(file.as_fd());
+    Ok(())
+}
+
+fn gamma_file(size: usize, gains: [f64; 3]) -> Result<std::fs::File> {
     let ramp = build_gamma_ramp(size, gains);
     let bytes: Vec<u8> = ramp.iter().flat_map(|v| v.to_ne_bytes()).collect();
     let name = CString::new("conchy-night-light").unwrap();
@@ -209,8 +215,26 @@ fn upload_gamma(ctrl: &ZwlrGammaControlV1, size: usize, gains: [f64; 3]) -> Resu
     // SAFETY: `raw_fd` is a newly created valid FD.
     let mut file = unsafe { std::fs::File::from_raw_fd(raw_fd) };
     file.write_all(&bytes).context("write gamma LUT failed")?;
-    ctrl.set_gamma(file.as_fd());
-    Ok(())
+    // Wayland passes a duplicate descriptor sharing the sender's file offset.
+    file.rewind().context("rewind gamma LUT")?;
+    Ok(file)
+}
+
+#[test]
+fn compositor_reads_all_three_channels_from_received_fd() {
+    let gains = [1., 0.7, 0.3];
+    let file = gamma_file(256, gains).unwrap();
+    let mut receiver = file.try_clone().unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut receiver, &mut bytes).unwrap();
+    assert_eq!(bytes.len(), 256 * 3 * 2);
+    assert_eq!(
+        bytes,
+        build_gamma_ramp(256, gains)
+            .into_iter()
+            .flat_map(u16::to_ne_bytes)
+            .collect::<Vec<_>>()
+    );
 }
 
 fn drain_wake_pipe(fd: RawFd) {

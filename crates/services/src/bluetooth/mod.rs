@@ -319,6 +319,11 @@ async fn run(data: Mutable<BluetoothData>, token: RunToken) -> anyhow::Result<()
     run_listener(data, conn).await
 }
 
+async fn restore_power(conn: &zbus::Connection, powered: bool) -> anyhow::Result<()> {
+    BluetoothDbus::new(conn).await?.set_powered(powered).await?;
+    Ok(())
+}
+
 /// Run the Bluetooth service listener.
 ///
 /// Every event triggers a full refetch, so the streams are merged into one
@@ -398,10 +403,41 @@ async fn run_listener(data: Mutable<BluetoothData>, conn: zbus::Connection) -> a
         }
     };
     let refresh = async {
+        let mut previous = None;
         loop {
             dirty.notified().await;
             tokio::time::sleep(Duration::from_millis(60)).await;
             if let Ok(new_data) = fetch_bluetooth_data(&conn).await {
+                if new_data.state != BluetoothState::Unavailable
+                    && !new_data.adapter_address.is_empty()
+                {
+                    let address = &new_data.adapter_address;
+                    let powered = new_data.state == BluetoothState::Active;
+                    let current = (address.clone(), powered);
+                    if previous.as_ref() != Some(&current) {
+                        let same_adapter = previous.as_ref().is_some_and(|(id, _)| id == address);
+                        previous = Some(current);
+                        if !check_rfkill_soft_block() {
+                            if !same_adapter
+                                && let Some(saved @ 0..=1) =
+                                    crate::device_state::load("bluetooth-power", address)
+                            {
+                                // Only an explicit user toggle may unblock rfkill.
+                                if (saved == 1) != powered
+                                    && let Err(err) = restore_power(&conn, saved == 1).await
+                                {
+                                    tracing::warn!("Bluetooth restore failed: {err:#}");
+                                }
+                            } else {
+                                crate::device_state::save(
+                                    "bluetooth-power",
+                                    address,
+                                    u32::from(powered),
+                                );
+                            }
+                        }
+                    }
+                }
                 data.set_neq(new_data);
             }
         }
