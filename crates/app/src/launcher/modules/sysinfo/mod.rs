@@ -165,7 +165,7 @@ impl Render for SysInfoModule {
                         memory_detail,
                         cx,
                     ))
-                    .when_some(data.gpu_usage,|el,usage|el.child(gauge("GPU",IconName::Layers,usage,crate::language::tr("Graphics activity","Активность GPU").to_string(),cx))),
+                    .when_some(data.gpu_usage,|el,usage|el.child(gauge("GPU",IconName::Gpu,usage,crate::language::tr("Graphics activity","Активность GPU").to_string(),cx))),
             )
             .child(h_flex().gap(px(20.)).child(graph(0)).child(graph(1)).when(data.gpu_usage.is_some(),|el|el.child(graph(2))))
             .child(

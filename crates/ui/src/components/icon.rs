@@ -112,6 +112,7 @@ pub enum IconName {
     GitMerge,
     GitPullRequest,
     Globe,
+    Gpu,
     Hash,
     Headphones,
     Heart,

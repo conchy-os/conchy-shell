@@ -91,12 +91,8 @@ impl SysInfo {
 
         if let Some(gpu) = self.data.gpu_usage {
             stats.push(SysInfoStat {
-                icon: IconName::Layers,
-                text: if ctx.vertical {
-                    gpu.to_string()
-                } else {
-                    format!("GPU {gpu}%")
-                },
+                icon: IconName::Gpu,
+                text: style::compact_percent(ctx, gpu),
                 color: usage_ink(gpu),
             });
         }
