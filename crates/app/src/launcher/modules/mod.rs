@@ -10,10 +10,12 @@ pub mod connectivity;
 pub mod equalizer;
 pub mod help;
 pub mod kernel;
+pub mod keys;
 pub mod mic;
 pub mod mpris;
 pub mod packages;
 pub mod power;
+pub mod projection;
 pub mod services;
 pub mod shell;
 pub mod snapshots;
@@ -37,6 +39,7 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         theme::descriptor(&config.themes),
         services::descriptor(&config.services),
         power::descriptor(&config.power),
+        projection::descriptor(&config.projection, config.config.prefix.clone()),
         sysinfo::descriptor(&config.sysinfo),
         mpris::descriptor(&config.mpris),
         equalizer::descriptor(&config.equalizer),
@@ -47,6 +50,7 @@ pub fn registry(config: &ModulesConfig) -> Vec<ModuleDescriptor> {
         snapshots::descriptor(&config.snapshots),
         packages::descriptor(&config.packages),
         kernel::descriptor(&config.kernel),
+        keys::descriptor(&config.keys),
         vpnx::descriptor(&config.vpnx),
         connectivity::wifi_descriptor(&config.wifi),
         connectivity::bluetooth_descriptor(&config.bluetooth),

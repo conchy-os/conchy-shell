@@ -1451,6 +1451,12 @@ pub fn launcher_target_size(
     config: &config::LauncherConfig,
 ) -> Size<Pixels> {
     let module_id = metas.get(route.module).map(|m| m.id).unwrap_or("");
+    if module_id == "keys" {
+        return Size::new(px(748.), px(570.));
+    }
+    if module_id == "projection" {
+        return Size::new(px(540.), px(418.));
+    }
     if module_id == "calendar" {
         return Size::new(px(424.), px(428.));
     }
@@ -1710,10 +1716,47 @@ pub fn init(cx: &mut App) {
 /// - Open with `input`: replaces the input.
 /// - Open without `input`: closes it.
 pub fn toggle(input: Option<String>, cx: &mut App) {
+    let input = input.map(|v| {
+        if v == ";keys" {
+            Config::global(cx).launcher.modules.keys.prefix.clone()
+        } else if v == ";project" {
+            Config::global(cx)
+                .launcher
+                .modules
+                .projection
+                .prefix
+                .clone()
+        } else {
+            v
+        }
+    });
     if let Some(handle) = crate::windows::ShellWindows::take_launcher(cx) {
         if let Some(input_text) = input {
+            if input_text == Config::global(cx).launcher.modules.keys.prefix
+                && handle
+                    .update(cx, |launcher, window, _| {
+                        let close = launcher.metas[launcher.route.module].id == "keys";
+                        if close {
+                            window.remove_window();
+                        }
+                        close
+                    })
+                    .unwrap_or(false)
+            {
+                return;
+            }
             let update_result = handle.update(cx, |launcher, _, cx| {
-                launcher.set_input(input_text, cx);
+                if input_text == Config::global(cx).launcher.modules.projection.prefix
+                    && launcher.metas[launcher.route.module].id == "projection"
+                    && launcher.entries.len() > 1
+                {
+                    // The last row opens settings. Cycle only through projection modes.
+                    launcher.selected = (launcher.selected + 1) % (launcher.entries.len() - 1);
+                    launcher.scroll_to_selected();
+                    cx.notify();
+                } else {
+                    launcher.set_input(input_text, cx);
+                }
             });
             if update_result.is_ok() {
                 crate::windows::ShellWindows::set_launcher(cx, Some(handle));
@@ -1733,6 +1776,15 @@ pub fn toggle(input: Option<String>, cx: &mut App) {
     let initial_route = route::route(initial_input, &metas);
     let target_size = launcher_target_size(&initial_route, &metas, &cfg);
 
+    let mut display_id = None;
+    if metas[initial_route.module].id == "projection" {
+        let state = crate::state::AppState::compositor(cx).get();
+        display_id = cx.displays().iter().find_map(|display| {
+            let id = display.id();
+            let monitor = crate::state::monitor_for_display(Some(id), &state, cx)?;
+            modules::projection::panel(&monitor.name).then_some(id)
+        });
+    }
     if let Ok(handle) = cx.open_window(
         WindowOptions {
             titlebar: None,
@@ -1740,6 +1792,7 @@ pub fn toggle(input: Option<String>, cx: &mut App) {
                 origin: Point::new(px(0.), px(0.)),
                 size: target_size,
             })),
+            display_id,
             app_id: Some("conchy-shell-launcher".to_string()),
             window_background: crate::gpu_env::window_background_appearance(),
             kind: WindowKind::LayerShell(LayerShellOptions {

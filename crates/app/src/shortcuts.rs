@@ -134,7 +134,7 @@ impl Bind {
         bind
     }
 
-    fn from_node(node: &KdlNode) -> anyhow::Result<Self> {
+    pub(crate) fn from_node(node: &KdlNode) -> anyhow::Result<Self> {
         let key = node.name().value().to_string();
         let action = node
             .children()

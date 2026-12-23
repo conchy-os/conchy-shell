@@ -292,6 +292,39 @@ pub fn init(cx: &mut App) {
             crate::dock::reload(cx);
         });
 
+        // Wayland reports a batch of globals for a dock. Rebuild once after the
+        // last change, when GPUI knows the new display IDs and scales.
+        cx.update(|cx| {
+            let mut pending = None;
+            cx.observe_displays(move |event, cx| {
+                if matches!(event, gpui::DisplayEvent::Changed { .. }) {
+                    return;
+                }
+                drop(pending.take());
+                pending = Some(cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(180))
+                        .await;
+                    let expected = cx.update(|cx| {
+                        let count = cx.displays().len();
+                        if count > 0 {
+                            reload(cx);
+                        }
+                        count
+                    });
+                    if expected == 0 {
+                        return;
+                    }
+                    cx.background_executor()
+                        .spawn(async move {
+                            services::wallpaper::restore_missing_backgrounds(expected);
+                        })
+                        .await;
+                }));
+            })
+            .detach();
+        });
+
         let mut layout = layout.skip(1);
         while layout.next().await.is_some() {
             tracing::info!("Bar layout changed; reopening bar windows");

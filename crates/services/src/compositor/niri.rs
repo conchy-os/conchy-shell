@@ -307,7 +307,7 @@ fn send_request(request: Request) -> Result<Reply> {
 }
 
 /// Every output with its modes, as the compositor reports them.
-pub(super) fn fetch_outputs() -> Result<HashMap<String, conchy_ipc::Output>> {
+pub fn fetch_outputs() -> Result<HashMap<String, conchy_ipc::Output>> {
     match send_request(Request::Outputs)?.map_err(|e| anyhow!("Conchy WM error: {}", e))? {
         conchy_ipc::Response::Outputs(outputs) => Ok(outputs),
         other => Err(anyhow!("unexpected reply to Outputs: {other:?}")),
@@ -322,7 +322,7 @@ fn send_action(action: Action) -> Result<()> {
 }
 
 /// Send an output configuration action to Conchy WM.
-pub(super) fn send_output_action(output: String, action: conchy_ipc::OutputAction) -> Result<()> {
+pub fn send_output_action(output: String, action: conchy_ipc::OutputAction) -> Result<()> {
     send_request(Request::Output { output, action })?
         .map_err(|e| anyhow!("Conchy WM error: {}", e))
         .map(|_| ())

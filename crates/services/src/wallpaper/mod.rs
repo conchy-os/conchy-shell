@@ -173,6 +173,7 @@ fn start_daemon(token: RunToken) {
 
         if running {
             debug!("awww daemon already running");
+            restore_background(None, 1);
             if let Some(path) = current_wallpaper() {
                 overview_background(&path);
             }
@@ -380,6 +381,92 @@ fn load_current() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
+// awww creates a blank surface for each new output when running with --no-cache.
+fn blank_outputs(query: &str) -> Vec<&str> {
+    query
+        .lines()
+        .filter_map(|line| {
+            let (_, tail) = line.split_once(": ")?;
+            let (name, state) = tail.split_once(": ")?;
+            (state.ends_with("currently displaying: color: 000000")
+                && !name.is_empty()
+                && !name.contains(',')
+                && !name.starts_with('-'))
+            .then_some(name)
+        })
+        .collect()
+}
+
+/// Called off the UI thread after a Wayland display change. Preserve existing
+/// per-monitor images and avoid replaying the wallpaper transition.
+pub fn restore_missing_backgrounds(expected: usize) {
+    if WallpaperEngine::detect() != WallpaperEngine::Awww {
+        return;
+    }
+    restore_background(None, expected);
+    if std::env::var_os("CONCHY_SOCKET").is_some() {
+        restore_background(Some("overview"), expected);
+    }
+}
+
+fn restore_background(ns: Option<&str>, expected: usize) {
+    let command = |verb: &str| {
+        let mut cmd = Command::new("awww");
+        cmd.arg(verb);
+        if let Some(name) = ns {
+            cmd.args(["-n", name]);
+        }
+        cmd
+    };
+    // Wayland clients can receive the same output announcement at
+    // different times. Allow a short grace period for all surfaces.
+    let Some(query) = [0, 150, 350, 700].into_iter().find_map(|ms| {
+        if ms > 0 {
+            thread::sleep(std::time::Duration::from_millis(ms));
+        }
+        let result = command("query").output().ok()?;
+        (result.status.success()
+            && String::from_utf8_lossy(&result.stdout).lines().count() >= expected)
+            .then_some(result)
+    }) else {
+        return;
+    };
+    let query = String::from_utf8_lossy(&query.stdout);
+    let outputs = blank_outputs(&query);
+    if outputs.is_empty() {
+        return;
+    }
+    let path = parse_query(&query).or_else(|| {
+        if ns.is_some() {
+            std::env::var_os("XDG_RUNTIME_DIR")
+                .map(|dir| PathBuf::from(dir).join("conchy-overview.png"))
+        } else {
+            load_current()
+        }
+    });
+    if let Some(path) = path.filter(|p| p.is_file())
+        && !command("img")
+            .args(["-o", &outputs.join(","), "-t", "none"])
+            .arg(path)
+            .status()
+            .is_ok_and(|s| s.success())
+    {
+        warn!("Failed to restore wallpaper on {outputs:?}");
+    }
+}
+
+#[test]
+fn single_recreated_output_needs_saved_wallpaper() {
+    let query = ": eDP-1: 1560x1040, scale: 2, currently displaying: color: 000000\n";
+    assert_eq!(blank_outputs(query), ["eDP-1"]);
+    assert!(parse_query(query).is_none());
+}
+
+#[test]
+fn hotplug_preserves_existing_images() {
+    let query = ": eDP-1: 1560x1040, currently displaying: image: /a.png\n: HDMI-A-1: 1920x1080, currently displaying: color: 000000\noverview: DP-1: 1920x1080, currently displaying: color: ff00ff";
+    assert_eq!(blank_outputs(query), ["HDMI-A-1"]);
+}
 #[cfg(test)]
 mod tests {
     use super::*;

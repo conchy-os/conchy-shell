@@ -101,6 +101,9 @@ async fn main() {
             portal_host::init(cx);
             return;
         }
+        // Switching between single outputs can close every layer surface
+        // before the replacement bar opens. Keep the display observer alive.
+        cx.set_quit_mode(gpui::QuitMode::Explicit);
         if let Some(services) = services {
             state::AppState::init(services, cx);
         }

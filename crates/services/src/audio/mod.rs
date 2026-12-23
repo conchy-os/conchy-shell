@@ -4,6 +4,8 @@
 //! audio sink (output) and source (input) volumes. Both monitoring and
 //! commands go through libpulse on one mainloop thread.
 
+mod mic_led;
+
 use std::cell::{Cell, RefCell};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -281,6 +283,7 @@ fn run(
                         local.data.source_volume = volume_to_percent(source.volume.avg());
                         local.data.source_available = true;
                         local.data.source_muted = source.mute;
+                        mic_led::sync(source.mute);
                         local.source = Some(source.volume);
                     }
                 }
