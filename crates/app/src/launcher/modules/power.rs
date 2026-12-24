@@ -1,3 +1,4 @@
+use crate::config::{ConfigSignals, State};
 use crate::launcher::{
     action::{Action, ActionPanel, Outcome},
     content::{Content, Item, List, Section},
@@ -28,6 +29,11 @@ pub fn descriptor(config: &PowerConfig) -> ModuleDescriptor {
         },
         |cx| {
             watch(cx, AppState::upower(cx).subscribe(), |_, _, cx| cx.notify());
+            watch(
+                cx,
+                ConfigSignals::global(cx).auto_power_profile.signal(),
+                |_, _, cx| cx.notify(),
+            );
             Power
         },
     )
@@ -40,42 +46,71 @@ impl LauncherPage for Power {
         let current = data.power_profile;
         let mut list = List::new();
         if data.power_profiles_available {
+            let mut profiles =
+                Section::new(tr("Power profile", "Профиль питания")).subtitle(current.label());
+            if data.battery.is_some() {
+                let enabled = State::auto_power_profile(cx);
+                let label = if enabled {
+                    tr("Auto · On", "Авто · Вкл")
+                } else {
+                    tr("Auto · Off", "Авто · Выкл")
+                };
+                let toggle = if enabled {
+                    tr("Disable", "Выключить")
+                } else {
+                    tr("Enable", "Включить")
+                };
+                profiles = profiles.item(
+                    Item::new("auto-profile", label)
+                        .icon(if enabled {
+                            IconName::CheckCircle
+                        } else {
+                            IconName::Refresh
+                        })
+                        .subtitle(tr(
+                            "Battery: Power Saver · AC: Balanced",
+                            "Батарея — экономия · Сеть — баланс",
+                        ))
+                        .actions(ActionPanel::new().action(Action::new(toggle, move |_, cx| {
+                            State::set_auto_power_profile(!enabled, cx);
+                            Outcome::Stay
+                        }))),
+                );
+            }
             list = list.section(
-                Section::new(tr("Power profile", "Профиль питания"))
-                    .subtitle(current.label())
-                    .items(
-                        [
-                            PowerProfile::PowerSaver,
-                            PowerProfile::Balanced,
-                            PowerProfile::Performance,
-                        ]
-                        .into_iter()
-                        .map(|mode| {
-                            let s = service.clone();
-                            let mut item = Item::new(mode.label(), mode.label())
-                                .icon(crate::icons::power_profile_icon(mode));
-                            item = item.subtitle(if mode == current {
-                                tr("Active", "Активен")
-                            } else {
-                                match mode {
-                                    PowerProfile::PowerSaver => {
-                                        tr("Longer battery life", "Дольше от батареи")
-                                    }
-                                    PowerProfile::Performance => {
-                                        tr("Heavy workloads", "Высокая нагрузка")
-                                    }
-                                    _ => tr("Everyday use", "На каждый день"),
+                profiles.items(
+                    [
+                        PowerProfile::PowerSaver,
+                        PowerProfile::Balanced,
+                        PowerProfile::Performance,
+                    ]
+                    .into_iter()
+                    .map(|mode| {
+                        let s = service.clone();
+                        let mut item = Item::new(mode.label(), mode.label())
+                            .icon(crate::icons::power_profile_icon(mode));
+                        item = item.subtitle(if mode == current {
+                            tr("Active", "Активен")
+                        } else {
+                            match mode {
+                                PowerProfile::PowerSaver => {
+                                    tr("Longer battery life", "Дольше от батареи")
                                 }
-                            });
-                            item.actions(ActionPanel::new().action(Action::new(
-                                text("Apply"),
-                                move |_, _| {
-                                    s.dispatch(UPowerCommand::SetPowerProfile(mode));
-                                    Outcome::Stay
-                                },
-                            )))
-                        }),
-                    ),
+                                PowerProfile::Performance => {
+                                    tr("Heavy workloads", "Высокая нагрузка")
+                                }
+                                _ => tr("Everyday use", "На каждый день"),
+                            }
+                        });
+                        item.actions(ActionPanel::new().action(Action::new(
+                            text("Apply"),
+                            move |_, _| {
+                                s.dispatch(UPowerCommand::SetPowerProfile(mode));
+                                Outcome::Stay
+                            },
+                        )))
+                    }),
+                ),
             );
         }
         if let Some(limit) = data.charge_limit {

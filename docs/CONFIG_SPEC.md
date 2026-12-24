@@ -6,11 +6,20 @@
 | File | Written by | What it holds |
 |---|---|---|
 | `shell.kdl` | you, and the settings editor (one node at a time) | everything in the settings window |
-| `state.kdl` | the shell | dock pins and service modes set from the UI; each overrides its `shell.kdl` counterpart |
+| `state.kdl` | the shell | dock pins, service modes, Night Light and the automatic power profile preference |
 | `theme.kdl` | the theme picker, and you | colors and radius scale |
 
 Anything left out takes its default. `conchy-shell --validate` parses all three
 and says where one gave up.
+
+### Automatic power profile
+
+Open `;power` or select the battery card and toggle **Auto**. The shell saves
+`auto_power_profile true` in `state.kdl`. The default is off. When enabled,
+login, enabling Auto and changes of power source select Power Saver on battery
+and Balanced on AC. A manual selection stays active until the next source change
+or shell restart. Disabling Auto keeps the current profile. Charge limits are
+independent.
 
 ## 1. How a setting is spelled
 

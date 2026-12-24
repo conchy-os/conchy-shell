@@ -116,7 +116,7 @@ impl Default for AutoPowerProfilePolicy {
     fn default() -> Self {
         Self {
             enabled: false,
-            on_ac: "performance".into(),
+            on_ac: "balanced".into(),
             on_battery: "power-saver".into(),
         }
     }
@@ -187,10 +187,7 @@ mod tests {
         assert_eq!(policy.desired_profile(true), None);
 
         policy.enabled = true;
-        assert_eq!(
-            policy.desired_profile(false),
-            Some(PowerProfile::Performance)
-        );
+        assert_eq!(policy.desired_profile(false), Some(PowerProfile::Balanced));
         assert_eq!(policy.desired_profile(true), Some(PowerProfile::PowerSaver));
     }
 }

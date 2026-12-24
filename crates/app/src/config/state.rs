@@ -36,6 +36,8 @@ pub struct State {
     night_light_enabled: Option<bool>,
     /// Overrides `night_light.temperature` when changed from the control center.
     night_light_temperature: Option<u32>,
+    /// Apply a power profile at login and when the power source changes.
+    auto_power_profile: bool,
 }
 
 impl Global for State {}
@@ -84,6 +86,16 @@ impl State {
             .services
             .insert(name.to_lowercase(), mode);
         Self::save(cx);
+    }
+
+    pub fn auto_power_profile(cx: &App) -> bool {
+        cx.global::<Self>().auto_power_profile
+    }
+
+    pub fn set_auto_power_profile(enabled: bool, cx: &mut App) {
+        cx.global_mut::<Self>().auto_power_profile = enabled;
+        Self::save(cx);
+        ConfigSignals::publish(cx);
     }
 
     /// Effective Night Light config (`shell.kdl` with `state.kdl` overrides on top).
@@ -206,6 +218,7 @@ mod tests {
         let state = State {
             pinned: Some(vec!["firefox.desktop".to_string()]),
             services: modes(&[("tray", ServiceMode::Off)]),
+            auto_power_profile: true,
             night_light_enabled: Some(true),
             night_light_temperature: Some(NIGHT_LIGHT_DEFAULT_TEMPERATURE - 300),
         };
@@ -219,6 +232,7 @@ mod tests {
             Some(&["firefox.desktop".to_string()][..])
         );
         assert_eq!(decoded.services.get("tray"), Some(&ServiceMode::Off));
+        assert!(decoded.auto_power_profile);
         assert_eq!(decoded.night_light_enabled, Some(true));
         assert_eq!(
             decoded.night_light_temperature,

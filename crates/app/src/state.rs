@@ -237,6 +237,40 @@ impl AppState {
         cx.set_global(Self { services });
         Self::start_services(cx);
         Self::watch_applications(cx);
+        Self::watch_power_source(cx);
+    }
+
+    fn watch_power_source(cx: &mut App) {
+        let service = Self::services(cx).upower.clone();
+        let enabled = crate::config::ConfigSignals::global(cx)
+            .auto_power_profile
+            .signal();
+        // Ignore charge updates and manual profile changes until the next AC edge.
+        let source = futures_signals::map_ref! {
+            let auto = enabled,
+            let data = service.subscribe() => {
+                if *auto && data.battery.is_some() && data.power_profiles_available {
+                    data.on_battery
+                } else {
+                    None
+                }
+            }
+        };
+        let mut events = source.dedupe().to_stream();
+        cx.spawn(async move |_| {
+            let policy = services::power_controls::AutoPowerProfilePolicy {
+                enabled: true,
+                ..Default::default()
+            };
+            while let Some(source) = events.next().await {
+                if let Some(target) = source.and_then(|battery| policy.desired_profile(battery))
+                    && service.get().power_profile != target
+                {
+                    service.dispatch(services::UPowerCommand::SetPowerProfile(target));
+                }
+            }
+        })
+        .detach();
     }
 
     fn watch_applications(cx: &mut App) {
