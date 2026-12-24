@@ -223,16 +223,24 @@ fn run_pipewire_listener(data: &Mutable<PrivacyData>, token: &RunToken) -> anyho
 /// Run the webcam watcher. The inotify fd sits on the tokio reactor, so a
 /// stop drops the watch at once instead of at the next device event.
 async fn run_webcam_watcher(data: Mutable<PrivacyData>, token: RunToken) -> anyhow::Result<()> {
+    run_webcam_watcher_for(WEBCAM_DEVICE_PATH, data, token).await
+}
+
+async fn run_webcam_watcher_for(
+    device_path: &'static str,
+    data: Mutable<PrivacyData>,
+    token: RunToken,
+) -> anyhow::Result<()> {
     // Check if webcam device exists
-    if !Path::new(WEBCAM_DEVICE_PATH).exists() {
-        warn!("Webcam device not found: {}", WEBCAM_DEVICE_PATH);
+    if !Path::new(device_path).exists() {
+        warn!("Webcam device not found: {}", device_path);
         return Ok(());
     }
 
     let inotify = Inotify::init()?;
 
     inotify.watches().add(
-        WEBCAM_DEVICE_PATH,
+        device_path,
         WatchMask::CLOSE_WRITE
             | WatchMask::CLOSE_NOWRITE
             | WatchMask::DELETE_SELF
@@ -241,52 +249,66 @@ async fn run_webcam_watcher(data: Mutable<PrivacyData>, token: RunToken) -> anyh
     )?;
 
     let mut events = inotify.into_event_stream([0; 1024])?;
-    // Watching first, so an open between the count and the watch is not lost.
-    let in_use = tokio::task::spawn_blocking(|| is_device_in_use(WEBCAM_DEVICE_PATH)).await?;
-    data.lock_mut().webcam_access = in_use;
+    // Watching first ensures no open/close transition is missed; recounting
+    // from /proc on each event avoids double-counting startup races and
+    // inotify event coalescing drift.
+    let in_use = tokio::task::spawn_blocking(move || is_device_in_use(device_path)).await?;
+    set_webcam_access(&data, in_use);
     token.active();
 
     while let Some(event) = events.next().await {
         let event = event?;
         debug!("Webcam event: {:?}", event.mask);
 
-        if event.mask.contains(EventMask::OPEN) {
-            data.lock_mut().webcam_access += 1;
-            debug!("Webcam opened: {}", data.lock_ref().webcam_access);
-        } else if event.mask.contains(EventMask::CLOSE_WRITE)
-            || event.mask.contains(EventMask::CLOSE_NOWRITE)
-        {
-            let mut guard = data.lock_mut();
-            guard.webcam_access = i32::max(guard.webcam_access - 1, 0);
-            debug!("Webcam closed: {}", guard.webcam_access);
-        } else if event.mask.contains(EventMask::DELETE_SELF) {
+        if event.mask.contains(EventMask::DELETE_SELF) {
             warn!("Webcam device was deleted");
+            set_webcam_access(&data, 0);
             return Ok(());
+        }
+
+        if event.mask.intersects(
+            EventMask::OPEN
+                | EventMask::CLOSE_WRITE
+                | EventMask::CLOSE_NOWRITE
+                | EventMask::Q_OVERFLOW,
+        ) {
+            let in_use = tokio::task::spawn_blocking(move || is_device_in_use(device_path)).await?;
+            set_webcam_access(&data, in_use);
+            debug!("Webcam access count updated: {}", in_use);
         }
     }
 
     anyhow::bail!("webcam event stream ended")
 }
 
-/// Check how many processes have a device file open.
+fn set_webcam_access(data: &Mutable<PrivacyData>, count: i32) {
+    if data.lock_ref().webcam_access != count {
+        data.lock_mut().webcam_access = count;
+    }
+}
+
+/// Check how many file descriptors currently reference a device path.
 fn is_device_in_use(target: &str) -> i32 {
     let mut used_by = 0;
+    let target_path = Path::new(target);
 
     if let Ok(entries) = fs::read_dir("/proc") {
         for entry in entries.flatten() {
-            let pid_path = entry.path();
-
             // Skip non-numeric directories (not process folders)
-            let fd_path = pid_path.join("fd");
-            if !fd_path.exists() {
+            let is_pid = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()));
+            if !is_pid {
                 continue;
             }
 
+            let fd_path = entry.path().join("fd");
             // Check file descriptors in each process folder
             if let Ok(fd_entries) = fs::read_dir(&fd_path) {
                 for fd_entry in fd_entries.flatten() {
                     if let Ok(link_path) = fs::read_link(fd_entry.path())
-                        && link_path == Path::new(target)
+                        && link_path == target_path
                     {
                         used_by += 1;
                     }
@@ -296,4 +318,76 @@ fn is_device_in_use(target: &str) -> i32 {
     }
 
     used_by
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::File;
+    use std::time::Duration;
+
+    #[test]
+    fn is_device_in_use_tracks_open_file_descriptors() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("conchy-privacy-test-{}.tmp", std::process::id()));
+        File::create(&path).unwrap();
+        let path_str = path.to_str().unwrap();
+
+        assert_eq!(is_device_in_use(path_str), 0);
+
+        let f1 = File::open(&path).unwrap();
+        assert_eq!(is_device_in_use(path_str), 1);
+
+        let f2 = File::open(&path).unwrap();
+        assert_eq!(is_device_in_use(path_str), 2);
+
+        drop(f1);
+        assert_eq!(is_device_in_use(path_str), 1);
+
+        drop(f2);
+        assert_eq!(is_device_in_use(path_str), 0);
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn watcher_recounts_from_proc_without_sticking() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!(
+            "conchy-privacy-watch-test-{}.tmp",
+            std::process::id()
+        ));
+        File::create(&path).unwrap();
+        let path_static: &'static str =
+            Box::leak(path.to_string_lossy().into_owned().into_boxed_str());
+
+        let data = Mutable::new(PrivacyData::default());
+        let lifecycle = Lifecycle::default();
+        let token = lifecycle.begin();
+
+        let watcher_data = data.clone();
+        let watcher_token = token.clone();
+        let handle = tokio::spawn(async move {
+            let _ = run_webcam_watcher_for(path_static, watcher_data, watcher_token).await;
+        });
+
+        // Wait for watcher to become active.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(data.lock_ref().webcam_access, 0);
+
+        // Rapidly open and close multiple handles (triggers coalescing / races).
+        {
+            let _f1 = File::open(&path).unwrap();
+            let _f2 = File::open(&path).unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(data.lock_ref().webcam_access, 2);
+        }
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(data.lock_ref().webcam_access, 0);
+
+        lifecycle.stop();
+        handle.abort();
+        let _ = fs::remove_file(&path);
+    }
 }
