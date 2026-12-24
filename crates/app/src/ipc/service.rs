@@ -35,6 +35,20 @@ impl std::fmt::Debug for IpcSubscriber {
 }
 
 impl IpcSubscriber {
+    /// Clients only need one socket write, without starting Tokio worker threads.
+    pub fn forward(args: &Args) -> Result<bool, String> {
+        let Ok(mut stream) = UnixStream::connect(socket_path()) else {
+            return Ok(false);
+        };
+        let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(100)));
+        let payload = encode_command(&command_for_secondary(args));
+        stream
+            .write_all(payload.as_bytes())
+            .map_err(|e| format!("Failed to signal existing instance: {e}"))?;
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        Ok(true)
+    }
+
     /// Initialize IPC single-instance handling.
     ///
     /// Returns `Some(IpcSubscriber)` when this process should continue as
@@ -81,25 +95,10 @@ impl IpcSubscriber {
     /// to it synchronously and returns `AcquireResult::Secondary`.
     fn acquire(args: &Args) -> AcquireResult {
         let path = socket_path();
-        let command = command_for_secondary(args);
-
-        // Try to connect to existing instance (fast, synchronous path)
-        if let Ok(mut stream) = UnixStream::connect(&path) {
-            // Set a short timeout for the write
-            let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(100)));
-
-            let payload = encode_command(&command);
-            if let Err(e) = stream.write_all(payload.as_bytes()) {
-                error!("Failed to send message to existing instance: {}", e);
-                return AcquireResult::Error(format!("Failed to signal existing instance: {}", e));
-            }
-
-            // Flush and shutdown to signal end of message
-            let _ = stream.flush();
-            let _ = stream.shutdown(std::net::Shutdown::Write);
-
-            info!("Successfully signaled existing instance");
-            return AcquireResult::Secondary;
+        match Self::forward(args) {
+            Ok(true) => return AcquireResult::Secondary,
+            Err(err) => return AcquireResult::Error(err),
+            Ok(false) => {}
         }
 
         // No existing instance, become the primary

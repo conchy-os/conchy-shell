@@ -36,8 +36,23 @@ pub mod shortcuts;
 pub mod state;
 mod windows;
 
+fn main() {
+    let args = args::Args::parse();
+    if !args.validate && !args.daemon {
+        match IpcSubscriber::forward(&args) {
+            Ok(true) => return,
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(1);
+            }
+            Ok(false) => {}
+        }
+    }
+    run(args);
+}
+
 #[tokio::main]
-async fn main() {
+async fn run(args: args::Args) {
     #[cfg(not(target_os = "linux"))]
     compile_error!("This application requires a Linux system with Wayland.");
 
@@ -45,9 +60,6 @@ async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::from_default_env())
         .init();
-
-    // Parse command-line arguments
-    let args = args::Args::parse();
 
     // Before the single-instance check: a running shell must not swallow this.
     if args.validate {
