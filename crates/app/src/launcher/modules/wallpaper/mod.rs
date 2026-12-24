@@ -159,6 +159,32 @@ impl WallpaperModule {
 
     fn apply(&self, path: PathBuf, name: SharedString, cx: &mut Context<Self>) {
         AppState::wallpaper(cx).dispatch(WallpaperCommand::SetWallpaper(path.clone()));
+        let wp_cfg = &cx.config().launcher.modules.wallpaper;
+        if wp_cfg.sync_lock_greeter {
+            let sync_enabled = wp_cfg.sync_lock_greeter;
+            let custom_wp = wp_cfg.lock_wallpaper.clone();
+            let wp_path = path.clone();
+            std::thread::spawn(move || {
+                // Ensure lock/greeter get the newly chosen image right away even
+                // before `awww img`'s 1s fade finishes saving state.
+                if let Some(state_home) = std::env::var_os("XDG_STATE_HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        std::env::var_os("HOME")
+                            .map(|h| PathBuf::from(h).join(".local/state"))
+                    })
+                {
+                    let dir = state_home.join("conchy");
+                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = std::fs::write(
+                        dir.join("wallpaper"),
+                        wp_path.to_string_lossy().as_bytes(),
+                    );
+                }
+                crate::config::lock_sync::sync_lock_and_greeter_now(sync_enabled, &custom_wp);
+            });
+        }
         if self.matugen || self.auto_theme {
             generate_theme(path, name, self.matugen_scheme, self.auto_theme, cx);
         }
@@ -269,6 +295,7 @@ pub(crate) fn regenerate_from_current(apply: bool, cx: &mut App) {
 /// themes generated from an earlier wallpaper follow the wallpaper.
 pub(crate) fn sync_theme_with_wallpaper(cx: &mut App) {
     let config = &cx.config().launcher.modules.wallpaper;
+    crate::config::sync_lock_and_greeter(config.sync_lock_greeter, &config.lock_wallpaper);
     if !config.auto_theme {
         return;
     }

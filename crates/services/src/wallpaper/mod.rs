@@ -184,15 +184,12 @@ fn start_daemon(token: RunToken) {
         debug!("Starting awww daemon");
         let mut daemon = Command::new("awww-daemon");
         let initial = load_current();
-        if initial.is_some() {
-            daemon.arg("--no-cache");
-        }
         match daemon.spawn() {
             Ok(_) => {
                 debug!("awww daemon started");
                 // Wait for the socket and the first output before restoring a static image.
-                for _ in 0..40 {
-                    thread::sleep(std::time::Duration::from_millis(100));
+                for _ in 0..80 {
+                    thread::sleep(std::time::Duration::from_millis(25));
                     if !token.alive() {
                         return;
                     }
@@ -203,8 +200,7 @@ fn start_daemon(token: RunToken) {
                         if parse_query(&String::from_utf8_lossy(&out.stdout)).is_none()
                             && let Some(path) = initial.as_ref()
                         {
-                            show_login_backdrop();
-                            if let Err(err) = set_wallpaper_awww(path) {
+                            if let Err(err) = set_wallpaper_awww_instant(path) {
                                 warn!("Could not restore wallpaper: {err}");
                             } else {
                                 save_current(path);
@@ -221,27 +217,6 @@ fn start_daemon(token: RunToken) {
             }
         }
     });
-}
-
-/// Bridge the separate greetd and user compositors with the same blurred
-/// public wallpaper. No private wallpaper is exposed to the greeter.
-fn show_login_backdrop() {
-    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
-        return;
-    };
-    let path = PathBuf::from(dir).join("conchy-login-blur.png");
-    let Ok(img) = image::open("/usr/share/backgrounds/conchy/Vigil.png") else {
-        return;
-    };
-    let blur = img.thumbnail(480, 300).blur(5.).brighten(-24);
-    if blur.save(&path).is_ok() {
-        let _ = Command::new("awww")
-            .arg("img")
-            .arg(&path)
-            .args(["--transition-type", "none"])
-            .status();
-        let _ = std::fs::remove_file(path);
-    }
 }
 
 // A second background layer sits underneath the overview, not the
@@ -295,6 +270,18 @@ fn overview_background(source: &std::path::Path) {
     }
 }
 
+/// Set wallpaper instantly without transition (used on startup restore).
+fn set_wallpaper_awww_instant(path: &std::path::Path) -> anyhow::Result<()> {
+    let status = Command::new("awww")
+        .args(["img", &path.to_string_lossy(), "--transition-type", "none"])
+        .status()?;
+    anyhow::ensure!(status.success(), "awww img exited with {status}");
+    debug!("Wallpaper restored instantly: {}", path.display());
+    let bg_path = path.to_path_buf();
+    thread::spawn(move || overview_background(&bg_path));
+    Ok(())
+}
+
 /// Set wallpaper using awww, waiting for it so the child is reaped and a
 /// failure is reported instead of assumed away.
 fn set_wallpaper_awww(path: &std::path::Path) -> anyhow::Result<()> {
@@ -310,7 +297,8 @@ fn set_wallpaper_awww(path: &std::path::Path) -> anyhow::Result<()> {
         .status()?;
     anyhow::ensure!(status.success(), "awww img exited with {status}");
     debug!("Wallpaper set to: {}", path.display());
-    overview_background(path);
+    let bg_path = path.to_path_buf();
+    thread::spawn(move || overview_background(&bg_path));
     Ok(())
 }
 

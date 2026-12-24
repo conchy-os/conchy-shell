@@ -1,11 +1,13 @@
 //! Application configuration stored as a GPUI global.
 
 mod codec;
+pub(crate) mod lock_sync;
 mod persistence;
 mod signals;
 mod state;
 pub mod store;
 mod theme;
+pub(crate) use lock_sync::sync_lock_and_greeter;
 pub(crate) use theme::desktop::ansi_prompt;
 
 use std::collections::BTreeMap;
@@ -150,7 +152,12 @@ impl Config {
 
     /// Persist current global theme colors to `theme.kdl`.
     pub fn save_theme(cx: &App) -> anyhow::Result<()> {
-        theme::persistence::save_theme(Theme::global(cx))
+        let res = theme::persistence::save_theme(Theme::global(cx));
+        if res.is_ok() {
+            let wp = &cx.config().launcher.modules.wallpaper;
+            sync_lock_and_greeter(wp.sync_lock_greeter, &wp.lock_wallpaper);
+        }
+        res
     }
 
     /// Persist a provided theme colors to `theme.kdl`.

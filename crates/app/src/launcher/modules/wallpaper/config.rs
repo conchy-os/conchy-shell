@@ -89,6 +89,12 @@ pub struct WallpaperConfig {
     /// Retheme the shell from the wallpaper whenever it is set, and at startup
     /// while the active theme is the default or an earlier wallpaper's.
     pub auto_theme: bool,
+    /// Mirror the current theme and wallpaper to the lock screen (`conchy-lock`)
+    /// and login screen (`conchy-greet`).
+    pub sync_lock_greeter: bool,
+    /// Custom wallpaper path for the lock and login screens when
+    /// `sync_lock_greeter` is disabled. Empty uses the system default wallpaper.
+    pub lock_wallpaper: String,
     pub width: Option<f32>,
     pub height: Option<f32>,
 }
@@ -102,6 +108,8 @@ impl Default for WallpaperConfig {
             matugen: true,
             matugen_scheme: WallpaperScheme::default(),
             auto_theme: true,
+            sync_lock_greeter: true,
+            lock_wallpaper: String::new(),
             width: None,
             height: None,
         }

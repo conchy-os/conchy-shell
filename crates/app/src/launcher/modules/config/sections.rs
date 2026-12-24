@@ -1017,6 +1017,15 @@ impl Editable for WallpaperConfig {
                 .describe("Offer dark and light Material You themes generated from the wallpaper you set"),
             Field::toggle("auto_theme", "Theme follows wallpaper", lens!(auto_theme))
                 .describe("Recolour the shell whenever you set a wallpaper, and at startup unless you picked a theme by hand"),
+            Field::toggle(
+                "sync_lock_greeter",
+                "Lock & login follow theme & wallpaper",
+                lens!(sync_lock_greeter),
+            )
+            .describe("Use your current theme and wallpaper on the lock screen and login screen"),
+            Field::text("lock_wallpaper", "Lock & login wallpaper", lens!(lock_wallpaper))
+                .hint(TextHint::Path)
+                .describe("Custom wallpaper for lock & login screens when sync is turned off (empty uses default)"),
             Field::choice(
                 "matugen_scheme",
                 "Colour scheme",

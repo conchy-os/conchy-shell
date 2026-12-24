@@ -189,6 +189,74 @@ fn wallpaper_card(cx: &App) -> gpui::AnyElement {
         .into_any_element()
 }
 
+fn lock_greeter_card(cx: &App) -> gpui::AnyElement {
+    let colors = cx.theme().colors();
+    let path = wallpaper_path();
+    let config = path.read(cx).clone();
+    let on = config.sync_lock_greeter;
+
+    let toggle = {
+        let path = path.clone();
+        let custom_wp = config.lock_wallpaper.clone();
+        Switch::new("lock-greeter-sync", on).on_click(move |_, _, cx| {
+            let next = !on;
+            if let Some(field) = wallpaper_field("sync_lock_greeter") {
+                path.write(&field, |s| s.sync_lock_greeter = next, cx);
+            }
+            crate::config::sync_lock_and_greeter(next, &custom_wp);
+        })
+    };
+
+    let custom_note = (!on).then(|| {
+        let label = if config.lock_wallpaper.trim().is_empty() {
+            "Using default wallpaper (set custom path in Settings → Wallpaper)".to_owned()
+        } else {
+            format!(
+                "Custom wallpaper: {} (change in Settings → Wallpaper)",
+                config.lock_wallpaper.trim()
+            )
+        };
+        Label::new(SharedString::from(label))
+            .size(TextSize::XSmall)
+            .color(Color::Muted)
+    });
+
+    v_flex()
+        .w_full()
+        .p(Spacing::Large.pixels())
+        .rounded(Radius::Large.pixels())
+        .bg(colors.surface_background)
+        .border_1()
+        .border_color(colors.border_variant)
+        .gap(Spacing::Small.pixels())
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(Spacing::Medium.pixels())
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .gap(px(2.))
+                        .child(
+                            Label::new("Lock & login screen follows theme & wallpaper")
+                                .size(TextSize::Default)
+                                .weight(FontWeight::SEMIBOLD),
+                        )
+                        .child(
+                            Label::new("Sync your theme and wallpaper to conchy-lock and conchy-greet")
+                                .size(TextSize::Small)
+                                .color(Color::Muted),
+                        ),
+                )
+                .child(toggle),
+        )
+        .children(custom_note)
+        .into_any_element()
+}
+
 pub fn themes_detail(_cx: &App) -> Detail {
     Detail::new().widget(move |cx| {
         let colors = cx.theme().colors();
@@ -512,6 +580,7 @@ pub fn themes_detail(_cx: &App) -> Detail {
             .child(div().w_full().h(px(1.)).bg(colors.border_variant))
             .child(active_theme_card)
             .child(wallpaper_card(cx))
+            .child(lock_greeter_card(cx))
             .child(appearance_card)
             .child(
                 v_flex()

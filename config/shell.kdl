@@ -131,6 +131,8 @@ launcher {
             matugen true
             matugen_scheme "scheme-tonal-spot"
             auto_theme true
+            sync_lock_greeter true
+            lock_wallpaper ""
         }
         themes {
             prefix "~"
