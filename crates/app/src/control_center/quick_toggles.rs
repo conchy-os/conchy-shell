@@ -510,18 +510,22 @@ impl ToggleInk {
         let colors = theme.colors();
         if active {
             Self {
-                background: colors.primary,
+                background: colors.primary.opacity(0.88),
                 hover: colors.primary.fade(Opacity::Soft),
-                border: colors.primary,
+                border: colors.primary.opacity(0.88),
                 icon: colors.on_primary,
                 text: colors.on_primary,
                 muted: colors.on_primary.fade(Opacity::Soft),
             }
         } else {
             Self {
-                background: colors.surface_container,
-                hover: colors.surface_container_high,
-                border: colors.border_variant,
+                background: colors
+                    .surface_container
+                    .opacity(ui::patterns::surface::PANEL_CARD_OPACITY),
+                hover: colors
+                    .surface_container_high
+                    .opacity(ui::patterns::surface::PANEL_HOVER_OPACITY),
+                border: colors.border.opacity(0.6),
                 icon: colors.text_muted,
                 text: colors.text,
                 muted: colors.text_muted,
@@ -540,8 +544,11 @@ fn render_status_module(
 ) -> impl IntoElement {
     let theme = cx.theme();
 
-    let bg_secondary = theme.colors.surface_background;
-    let border_subtle = theme.colors.border_variant;
+    let bg_secondary = theme
+        .colors
+        .surface_background
+        .opacity(ui::patterns::surface::PANEL_CARD_OPACITY);
+    let border_subtle = theme.colors.border.opacity(0.6);
     let text_primary = theme.colors.text;
     let text_muted = theme.colors.text_muted;
     let status_warning = theme.colors.status.warning;

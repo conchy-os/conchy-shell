@@ -64,6 +64,10 @@ pub struct ControlCenter {
     vpnx: Option<Entity<VpnxSection>>,
     /// Signals only the expanded section reads; dropped when it collapses.
     section_watch: Option<Task<()>>,
+    /// Low-frequency wave animation for the battery liquid fill; dropped with the panel.
+    _liquid_tick: Task<()>,
+    /// Current wave phase in `0..TAU` for the battery liquid fill.
+    liquid_phase: f32,
     /// Take focus back on the next render, e.g. from a closed WiFi prompt.
     refocus: bool,
 }
@@ -96,12 +100,40 @@ impl ControlCenter {
         watch(cx, AppState::upower(cx).subscribe(), |_, _, cx| cx.notify());
         watch(cx, AppState::vpnx(cx).subscribe(), |_, _, cx| cx.notify());
 
+        // Calm ~22 FPS liquid wave while the panel is open; automatically
+        // stops when ControlCenter drops (zero CPU when closed).
+        let liquid_tick = cx.spawn(async move |this, cx| {
+            use std::f32::consts::TAU;
+            use std::time::Duration;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(45))
+                    .await;
+                let alive = this.update(cx, |this, cx| {
+                    let upower = AppState::upower(cx).get();
+                    if let Some(battery) = upower.battery.as_ref()
+                        && battery.percentage > 0
+                        && battery.percentage < 100
+                    {
+                        let step = if battery.is_charging() { 0.11 } else { 0.055 };
+                        this.liquid_phase = (this.liquid_phase + step) % TAU;
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+
         let mut panel = ControlCenter {
             expanded: ExpandedSection::None,
             focus_handle: cx.focus_handle(),
             wifi: None,
             vpnx: None,
             section_watch: None,
+            _liquid_tick: liquid_tick,
+            liquid_phase: 0.0,
             refocus: false,
         };
         if initial != ExpandedSection::None {
@@ -176,9 +208,15 @@ impl Render for ControlCenter {
         let upower = AppState::upower(cx).get();
         let brightness_state = AppState::brightness(cx).get();
         let show_brightness = brightness_state.max != 0;
-        let border_subtle = theme.colors.border_variant;
-        let interactive_default = theme.colors.element_background;
-        let interactive_hover = theme.colors.element_hover;
+        let border_subtle = theme.colors.border.opacity(0.6);
+        let interactive_default = theme
+            .colors
+            .element_background
+            .opacity(ui::patterns::surface::PANEL_CARD_OPACITY);
+        let interactive_hover = theme
+            .colors
+            .element_hover
+            .opacity(ui::patterns::surface::PANEL_HOVER_OPACITY);
 
         let accent_primary = theme.colors.accent;
 
@@ -199,7 +237,7 @@ impl Render for ControlCenter {
                     .flex()
                     .items_center()
                     .gap(Spacing::Medium.pixels())
-                    .child(power::battery_card(&upower, cx))
+                    .child(power::battery_card(&upower, self.liquid_phase, cx))
                     .child(
                         div()
                             .id("power-button")

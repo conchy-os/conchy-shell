@@ -73,6 +73,8 @@ impl Theme {
     pub const DEFAULT_FONT_SIZE: Pixels = px(13.0);
     pub const DEFAULT_RADIUS_SCALE: f32 = 1.0;
     pub const DEFAULT_OPACITY: f32 = 1.0;
+    /// Default opacity for translucent surfaces backed by compositor blur.
+    pub const DEFAULT_BLUR_SURFACE_OPACITY: f32 = 0.62;
 
     /// Build a theme from a palette, with no overrides.
     pub fn from_palette(name: impl Into<SharedString>, palette: Base16Palette) -> Self {
@@ -109,6 +111,17 @@ impl Theme {
         self.colors
             .background
             .opacity(self.surface_opacity(opacity))
+    }
+
+    /// The fill of a translucent floating surface (launcher, bar dropdown
+    /// panels, tray menus, notification popups) over compositor blur: tinted
+    /// with `base02` at `opacity`, defaulting to [`DEFAULT_BLUR_SURFACE_OPACITY`].
+    pub fn blurred_surface(&self, opacity: Option<f32>) -> Hsla {
+        self.palette.base02.opacity(
+            opacity
+                .unwrap_or(Self::DEFAULT_BLUR_SURFACE_OPACITY)
+                .clamp(0.0, 1.0),
+        )
     }
 
     /// The opacity [`surface`](Self::surface) would use.
@@ -374,5 +387,23 @@ mod tests {
         assert_eq!(theme.surface_opacity(Some(-1.0)), 0.0);
         theme.set_opacity(3.0);
         assert_eq!(theme.opacity, 1.0);
+    }
+
+    #[test]
+    fn blurred_surface_tints_base02_and_clamps_opacity() {
+        let theme = Theme::default();
+        assert_eq!(
+            theme.blurred_surface(None),
+            theme
+                .palette
+                .base02
+                .opacity(Theme::DEFAULT_BLUR_SURFACE_OPACITY)
+        );
+        assert_eq!(
+            theme.blurred_surface(Some(0.45)),
+            theme.palette.base02.opacity(0.45)
+        );
+        assert_eq!(theme.blurred_surface(Some(2.0)).a, theme.palette.base02.a);
+        assert_eq!(theme.blurred_surface(Some(-0.5)).a, 0.0);
     }
 }

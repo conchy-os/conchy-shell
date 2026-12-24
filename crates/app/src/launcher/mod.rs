@@ -1676,13 +1676,8 @@ impl Render for Launcher {
                     render_input_line(&self.input, &self.placeholder(), cx)
                 })
                 .background(
-                    cx.theme().palette.base02.opacity(
-                        Config::global(cx)
-                            .launcher
-                            .opacity
-                            .unwrap_or(0.62)
-                            .clamp(0., 1.),
-                    ),
+                    cx.theme()
+                        .blurred_surface(Config::global(cx).launcher.opacity),
                 )
                 .badge(badge)
                 .loading(loading)

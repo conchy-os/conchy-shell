@@ -65,7 +65,6 @@ pub fn render_volume_slider(cx: &App) -> impl IntoElement {
 
 /// Render the brightness slider row (returns empty if no brightness control available)
 pub fn render_brightness_slider(cx: &App) -> impl IntoElement {
-    let theme = cx.theme();
     let brightness = AppState::brightness(cx).get();
 
     if brightness.max == 0 {
@@ -79,9 +78,6 @@ pub fn render_brightness_slider(cx: &App) -> impl IntoElement {
     let services_slider = AppState::brightness(cx).clone();
     let services_dec = AppState::brightness(cx).clone();
     let services_inc = AppState::brightness(cx).clone();
-
-    // Pre-compute colors
-    let interactive_default = theme.colors.element_background;
 
     div()
         .flex()
@@ -98,7 +94,6 @@ pub fn render_brightness_slider(cx: &App) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(interactive_default)
                 .child(Icon::new(icon).size(IconSize::XSmall).color(Color::Default)),
         )
         // Slider
@@ -140,8 +135,10 @@ fn render_slider_icon(
     let theme = cx.theme();
 
     // Pre-compute colors for closures
-    let interactive_default = theme.colors.element_background;
-    let interactive_hover = theme.colors.element_hover;
+    let interactive_hover = theme
+        .colors
+        .element_hover
+        .opacity(ui::patterns::surface::PANEL_HOVER_OPACITY);
     let status_error = theme.colors.status.error;
     let text_primary = theme.colors.text;
 
@@ -156,7 +153,6 @@ fn render_slider_icon(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .bg(interactive_default)
         .hover(move |s| s.bg(interactive_hover))
         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
             on_click(cx);
@@ -214,8 +210,10 @@ fn render_adjustment_button(
     let theme = cx.theme();
 
     // Pre-compute colors for closures
-    let interactive_default = theme.colors.element_background;
-    let interactive_hover = theme.colors.element_hover;
+    let interactive_hover = theme
+        .colors
+        .element_hover
+        .opacity(ui::patterns::surface::PANEL_HOVER_OPACITY);
     let text_muted = theme.colors.text_muted;
 
     div()
@@ -227,7 +225,6 @@ fn render_adjustment_button(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .bg(interactive_default)
         .hover(move |s| s.bg(interactive_hover))
         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
             on_click(cx);

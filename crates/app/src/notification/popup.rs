@@ -9,8 +9,8 @@ use futures_signals::signal::SignalExt;
 use futures_util::StreamExt;
 use gpui::{
     AnyElement, AnyWindowHandle, App, Bounds, Context, DisplayId, Entity, MouseButton, Point,
-    Render, Size, Window, WindowBounds, WindowKind, WindowOptions, div, layer_shell::*, point,
-    prelude::*, px, relative, size,
+    Render, Size, Window, WindowBounds, WindowKind, WindowOptions, div, layer_shell::*, prelude::*,
+    px, relative,
 };
 use services::{Notification, NotificationCommand, NotificationSubscriber};
 use ui::patterns::{PanelSurface, surface_radius};
@@ -41,8 +41,6 @@ struct NotificationPopupStack {
     /// Where the countdowns stand still while the popups are held.
     held_since_ms: Option<i64>,
     fit: WindowFit,
-    /// Window size the input region was last set for.
-    input_region_for: Option<Size<gpui::Pixels>>,
 }
 
 impl NotificationPopupStack {
@@ -53,7 +51,6 @@ impl NotificationPopupStack {
             hovered: false,
             held_since_ms: None,
             fit: WindowFit::default(),
-            input_region_for: None,
         }
     }
 
@@ -140,7 +137,7 @@ impl NotificationPopupStack {
         div()
             .h(px(PEEK_HEIGHT))
             .mx(px(inset))
-            .bg(theme.surface(config.opacity))
+            .bg(theme.blurred_surface(config.opacity))
             .border_1()
             .border_t_0()
             .border_color(theme.colors.border)
@@ -174,7 +171,6 @@ impl NotificationPopupStack {
             .id("notification-popup-stack")
             .w_full()
             .max_h_full()
-            .p(Spacing::Medium.pixels())
             .flex()
             .flex_col()
             // gpui reports a hover at the window origin on first paint, before any
@@ -234,22 +230,6 @@ impl Render for NotificationPopupStack {
             px(margin.0 + margin.2),
         );
 
-        // Clicks outside the cards pass through to the desktop.
-        if let Some(window_size) = self.fit.requested()
-            && self.input_region_for != Some(window_size)
-        {
-            let pad = Spacing::Medium.pixels();
-            let region = Bounds {
-                origin: point(pad, pad),
-                size: size(
-                    (window_size.width - pad * 2.).max(px(0.)),
-                    (window_size.height - pad * 2.).max(px(0.)),
-                ),
-            };
-            window.set_input_region(Some(&[region]));
-            self.input_region_for = Some(window_size);
-        }
-
         div()
             .id("notification-popup-window")
             .size_full()
@@ -306,23 +286,30 @@ fn popup_anchor(position: NotificationPopupPosition) -> Anchor {
 }
 
 fn popup_margin(config: &NotificationConfig) -> (f32, f32, f32, f32) {
+    let inset = Spacing::Medium.value();
     match config.popup_position {
-        NotificationPopupPosition::TopLeft => {
-            (config.popup_margin_top, 0.0, 0.0, config.popup_margin_left)
-        }
-        NotificationPopupPosition::TopRight => {
-            (config.popup_margin_top, config.popup_margin_right, 0.0, 0.0)
-        }
+        NotificationPopupPosition::TopLeft => (
+            config.popup_margin_top + inset,
+            0.0,
+            0.0,
+            config.popup_margin_left + inset,
+        ),
+        NotificationPopupPosition::TopRight => (
+            config.popup_margin_top + inset,
+            config.popup_margin_right + inset,
+            0.0,
+            0.0,
+        ),
         NotificationPopupPosition::BottomLeft => (
             0.0,
             0.0,
-            config.popup_margin_bottom,
-            config.popup_margin_left,
+            config.popup_margin_bottom + inset,
+            config.popup_margin_left + inset,
         ),
         NotificationPopupPosition::BottomRight => (
             0.0,
-            config.popup_margin_right,
-            config.popup_margin_bottom,
+            config.popup_margin_right + inset,
+            config.popup_margin_bottom + inset,
             0.0,
         ),
     }

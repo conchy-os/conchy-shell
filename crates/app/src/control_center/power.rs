@@ -62,8 +62,14 @@ fn render_action_button(
 ) -> impl IntoElement {
     let theme = cx.theme();
 
-    let interactive_default = theme.colors.element_background;
-    let interactive_hover = theme.colors.element_hover;
+    let interactive_default = theme
+        .colors
+        .element_background
+        .opacity(ui::patterns::surface::PANEL_CARD_OPACITY);
+    let interactive_hover = theme
+        .colors
+        .element_hover
+        .opacity(ui::patterns::surface::PANEL_HOVER_OPACITY);
     let text_primary = theme.colors.text;
     let text_muted = theme.colors.text_muted;
 
@@ -140,31 +146,119 @@ pub(crate) fn format_time_remaining(battery: &services::BatteryData) -> Option<S
     })
 }
 
-/// The wave's length encodes charge. Leave the card's surface neutral,
-/// including at 100%, so the accent never resembles a selection.
-fn liquid(level: u8, accent: Hsla) -> impl IntoElement {
+/// Horizontal translucent liquid fill with a dual-wave meniscus along the
+/// charge level, plus gentle rising bubbles while charging.
+fn liquid(level: u8, charging: bool, phase: f32, tint: Hsla) -> impl IntoElement {
     use gpui::{PathBuilder, canvas, point, px};
+    use std::f32::consts::TAU;
+
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
-            let fill = f32::from(bounds.size.width) * f32::from(level.min(100)) / 100.;
-            if fill <= 0. {
+            let w = f32::from(bounds.size.width);
+            let h = f32::from(bounds.size.height);
+            if w <= 0. || h <= 0. || level == 0 {
                 return;
             }
-            let bottom = bounds.origin.y + bounds.size.height;
-            let mut wave = PathBuilder::stroke(px(2.5));
-            for i in 0..=96 {
-                let t = i as f32 / 96.;
-                let offset = 5.5 + 2. * (t * std::f32::consts::TAU * 1.65).sin();
-                let p = point(bounds.origin.x + px(t * fill), bottom - px(offset));
+            let x0 = f32::from(bounds.origin.x);
+            let y0 = f32::from(bounds.origin.y);
+            let fill = w * f32::from(level.min(100)) / 100.;
+
+            if level >= 100 {
+                let mut full = PathBuilder::fill();
+                full.move_to(point(px(x0), px(y0)));
+                full.line_to(point(px(x0 + w), px(y0)));
+                full.line_to(point(px(x0 + w), px(y0 + h)));
+                full.line_to(point(px(x0), px(y0 + h)));
+                full.close();
+                if let Ok(path) = full.build() {
+                    window.paint_path(path, tint.opacity(0.28));
+                }
+                return;
+            }
+
+            const STEPS: usize = 24;
+            let amp_back = if charging { 4.5 } else { 3.0 };
+            let amp_front = if charging { 4.0 } else { 2.5 };
+
+            let wave_fill = |window: &mut gpui::Window,
+                             offset: f32,
+                             amp: f32,
+                             freq: f32,
+                             ph: f32,
+                             color: Hsla| {
+                let mut pb = PathBuilder::fill();
+                pb.move_to(point(px(x0), px(y0)));
+                for i in 0..=STEPS {
+                    let t = i as f32 / STEPS as f32;
+                    let wx = (fill + offset + amp * (t * TAU * freq + ph).sin()).clamp(0., w);
+                    pb.line_to(point(px(x0 + wx), px(y0 + t * h)));
+                }
+                pb.line_to(point(px(x0), px(y0 + h)));
+                pb.close();
+                if let Ok(path) = pb.build() {
+                    window.paint_path(path, color);
+                }
+            };
+
+            // Back liquid wave (softer depth layer).
+            wave_fill(
+                window,
+                2.5,
+                amp_back,
+                1.15,
+                -phase * 0.85 + 1.4,
+                tint.opacity(0.14),
+            );
+            // Front liquid wave (main body).
+            wave_fill(window, 0.0, amp_front, 1.35, phase, tint.opacity(0.24));
+
+            // Crisp luminous meniscus along the front wave crest.
+            let mut crest = PathBuilder::stroke(px(1.5));
+            for i in 0..=STEPS {
+                let t = i as f32 / STEPS as f32;
+                let wx = (fill + amp_front * (t * TAU * 1.35 + phase).sin()).clamp(0., w);
+                let p = point(px(x0 + wx), px(y0 + t * h));
                 if i == 0 {
-                    wave.move_to(p)
+                    crest.move_to(p);
                 } else {
-                    wave.line_to(p)
+                    crest.line_to(p);
                 }
             }
-            if let Ok(path) = wave.build() {
-                window.paint_path(path, accent);
+            if let Ok(path) = crest.build() {
+                window.paint_path(path, tint.opacity(0.60));
+            }
+
+            // Soft drifting bubbles inside the liquid while charging.
+            if charging && fill > 24. {
+                let progress = phase / TAU;
+                for (lane, radius, phase_off) in [
+                    (0.24f32, 2.2f32, 0.0f32),
+                    (0.56, 1.8, 0.37),
+                    (0.80, 2.5, 0.71),
+                ] {
+                    let u = (progress + phase_off).fract();
+                    let bx = x0 + 10. + u * (fill - 18.).max(0.);
+                    let by = y0 + h * lane + 3.0 * (u * TAU * 2.0 + phase_off * TAU).sin();
+                    let alpha = (u * std::f32::consts::PI).sin() * 0.38;
+                    if alpha > 0.02 {
+                        let mut dot = PathBuilder::fill();
+                        const SEG: usize = 10;
+                        for s in 0..SEG {
+                            let a = s as f32 / SEG as f32 * TAU;
+                            let p = point(px(bx + radius * a.cos()), px(by + radius * a.sin()));
+                            if s == 0 {
+                                dot.move_to(p);
+                            } else {
+                                dot.line_to(p);
+                            }
+                        }
+                        dot.close();
+                        if let Ok(path) = dot.build() {
+                            window.paint_path(path, tint.opacity(alpha));
+                        }
+                    }
+                }
             }
         },
     )
@@ -173,7 +267,11 @@ fn liquid(level: u8, accent: Hsla) -> impl IntoElement {
     .size_full()
 }
 
-pub(super) fn battery_card(data: &services::UPowerData, cx: &App) -> impl IntoElement {
+pub(super) fn battery_card(
+    data: &services::UPowerData,
+    liquid_phase: f32,
+    cx: &App,
+) -> impl IntoElement {
     use crate::{
         icons,
         language::{text, tr},
@@ -238,11 +336,20 @@ pub(super) fn battery_card(data: &services::UPowerData, cx: &App) -> impl IntoEl
                 .h(px(72.))
                 .rounded(Radius::Large.pixels())
                 .overflow_hidden()
-                .bg(colors.element_background)
+                .bg(colors
+                    .element_background
+                    .opacity(ui::patterns::surface::PANEL_CARD_OPACITY))
                 .border_1()
-                .border_color(colors.border_variant)
+                .border_color(colors.border.opacity(0.6))
                 .group_hover("battery-card", move |s| s.border_color(hover_border))
-                .when_some(battery, |el, b| el.child(liquid(b.percentage, accent)))
+                .when_some(battery, |el, b| {
+                    let tint = if b.is_critical() {
+                        colors.status.error
+                    } else {
+                        accent
+                    };
+                    el.child(liquid(b.percentage, b.is_charging(), liquid_phase, tint))
+                })
                 .child(
                     div()
                         .relative()
@@ -250,7 +357,6 @@ pub(super) fn battery_card(data: &services::UPowerData, cx: &App) -> impl IntoEl
                         .flex()
                         .items_center()
                         .justify_between()
-                        .pb(px(7.))
                         .px(px(14.))
                         .gap(px(8.))
                         .child(

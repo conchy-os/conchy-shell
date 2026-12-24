@@ -63,9 +63,12 @@ pub fn list(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .gap(px(2.))
         .max_h(px(240.))
         .overflow_y_scroll()
-        .bg(theme.colors.background)
+        .bg(theme
+            .colors
+            .background
+            .opacity(ui::patterns::surface::PANEL_CARD_OPACITY))
         .border_1()
-        .border_color(theme.colors.border_variant)
+        .border_color(theme.colors.border.opacity(0.6))
         .rounded(Radius::Small.pixels())
         .py(Spacing::XSmall.pixels())
 }
@@ -73,8 +76,11 @@ pub fn list(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
 /// Clickable row, highlighted while `selected` (the connected entry).
 pub fn row(id: impl Into<SharedString>, selected: bool, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
-    let selected_bg = theme.colors.element_selected;
-    let hover_bg = theme.colors.element_hover;
+    let selected_bg = theme.colors.element_selected.opacity(0.65);
+    let hover_bg = theme
+        .colors
+        .element_hover
+        .opacity(ui::patterns::surface::PANEL_HOVER_OPACITY);
     div()
         .id(ElementId::Name(id.into()))
         .flex()

@@ -26,8 +26,8 @@ pub struct PanelsConfig {
     /// is not passed on to what is underneath.
     pub close_on_click_outside: bool,
     /// Opacity of every panel's surface (control center, notification
-    /// center, tray menus, media panel), from 0.0 to 1.0. Unset, it follows
-    /// `opacity` in `theme.kdl`.
+    /// center, tray menus, media panel, calendar), from 0.0 to 1.0. Defaults
+    /// to 0.62 over the blurred backdrop.
     pub opacity: Option<f32>,
 }
 
@@ -327,11 +327,6 @@ impl WindowFit {
             self.settled = true;
         }
         self.settled
-    }
-
-    /// The size the window was last asked to take.
-    pub fn requested(&self) -> Option<Size<Pixels>> {
-        self.requested
     }
 }
 
