@@ -146,6 +146,13 @@ pub(crate) fn format_time_remaining(battery: &services::BatteryData) -> Option<S
     })
 }
 
+/// Speed of the back liquid wave relative to the front one.
+const BACK_WAVE_SPEED: f32 = 0.85;
+
+/// Where the liquid phase wraps: both waves complete a whole number of turns
+/// here (20 front, 17 back), so neither jumps when the phase starts over.
+pub const LIQUID_CYCLE: f32 = 20.0 * std::f32::consts::TAU;
+
 /// Horizontal translucent liquid fill with a dual-wave meniscus along the
 /// charge level, plus gentle rising bubbles while charging.
 fn liquid(level: u8, charging: bool, phase: f32, tint: Hsla) -> impl IntoElement {
@@ -207,7 +214,7 @@ fn liquid(level: u8, charging: bool, phase: f32, tint: Hsla) -> impl IntoElement
                 2.5,
                 amp_back,
                 1.15,
-                -phase * 0.85 + 1.4,
+                -phase * BACK_WAVE_SPEED + 1.4,
                 tint.opacity(0.14),
             );
             // Front liquid wave (main body).
@@ -418,4 +425,17 @@ pub(super) fn battery_card(
                     .bg(colors.border),
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn liquid_waves_do_not_jump_when_the_phase_wraps() {
+        for speed in [1.0, BACK_WAVE_SPEED] {
+            let turns = LIQUID_CYCLE * speed / std::f32::consts::TAU;
+            assert!((turns - turns.round()).abs() < 1e-4, "{speed}: {turns}");
+        }
+    }
 }

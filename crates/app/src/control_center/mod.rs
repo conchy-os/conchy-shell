@@ -66,7 +66,7 @@ pub struct ControlCenter {
     section_watch: Option<Task<()>>,
     /// Low-frequency wave animation for the battery liquid fill; dropped with the panel.
     _liquid_tick: Task<()>,
-    /// Current wave phase in `0..TAU` for the battery liquid fill.
+    /// Current wave phase in `0..LIQUID_CYCLE` for the battery liquid fill.
     liquid_phase: f32,
     /// Take focus back on the next render, e.g. from a closed WiFi prompt.
     refocus: bool,
@@ -103,7 +103,6 @@ impl ControlCenter {
         // Calm ~22 FPS liquid wave while the panel is open; automatically
         // stops when ControlCenter drops (zero CPU when closed).
         let liquid_tick = cx.spawn(async move |this, cx| {
-            use std::f32::consts::TAU;
             use std::time::Duration;
             loop {
                 cx.background_executor()
@@ -116,7 +115,7 @@ impl ControlCenter {
                         && battery.percentage < 100
                     {
                         let step = if battery.is_charging() { 0.11 } else { 0.055 };
-                        this.liquid_phase = (this.liquid_phase + step) % TAU;
+                        this.liquid_phase = (this.liquid_phase + step) % power::LIQUID_CYCLE;
                         cx.notify();
                     }
                 });
