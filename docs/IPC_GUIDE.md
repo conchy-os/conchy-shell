@@ -169,4 +169,10 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-> **Note on Initial State:** `EventStream` automatically emits complete initial state updates (e.g. `WorkspacesChanged`, `WindowsChanged`, `OutputsChanged`) immediately upon subscription, so you never miss current desktop state.
+### Receiving a complete snapshot before drawing the panel
+
+Conchy Shell requests `EventStreamWithSnapshot` on the Conchy socket. The compositor responds with `{"Ok":{"EventStreamReady":{"initial_events":5}}}` when the initial state contains five events. The count can vary. Keyboard layouts, for example, can be absent.
+
+Read exactly that many newline-delimited event records, counting unknown event types as well. Publish the initial state once and keep reading from the same buffered socket. The compositor queues subsequent changes after the snapshot, including changes that occur while it writes the reply. A reconnect always starts with a fresh snapshot.
+
+The original `EventStream` request still receives `{"Ok":"Handled"}` and the initial state followed by updates. Shell uses this protocol for Niri and retries with it on a fresh socket when an older Conchy WM rejects the counted request. Only this compatibility path uses a 500 ms initial read budget.

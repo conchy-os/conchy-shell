@@ -9,16 +9,17 @@ use std::{
     env,
     io::{BufRead, BufReader, Write as _},
     os::unix::net::UnixStream,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, anyhow};
 use conchy_ipc::{
-    Action, Event, Reply, Request, WorkspaceReferenceArg,
+    Action, Event, Reply, Request, Response, WorkspaceReferenceArg,
     state::{EventStreamState, EventStreamStatePart},
 };
 use futures_signals::signal::Mutable;
 use itertools::Itertools;
-use tracing::{debug, info, warn};
+use tracing::debug;
 
 use crate::lifecycle::RunToken;
 
@@ -151,130 +152,149 @@ pub fn execute_command(cmd: CompositorCommand) -> Result<()> {
     send_action(action)
 }
 
-/// Fetch the full compositor state from Niri.
-///
-/// Connects to the event stream, reads the initial burst of events
-/// to populate the state tracker, then disconnects.
-pub fn fetch_full_state() -> Result<CompositorState> {
-    let mut stream = connect()?;
+/// The snapshot and live updates share both the socket and its buffered bytes.
+struct Subscription {
+    reader: BufReader<UnixStream>,
+    state: EventStreamState,
+    line: Vec<u8>,
+}
 
-    // Request event stream
-    let request_json = serde_json::to_string(&Request::EventStream)? + "\n";
-    stream.write_all(request_json.as_bytes())?;
-    stream.flush()?;
-
-    let mut reader = BufReader::new(stream);
-
-    // Read the handshake reply
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    let reply: Reply = serde_json::from_str(&line).context("Failed to parse handshake")?;
-    if let Err(e) = reply {
-        anyhow::bail!("Niri refused EventStream: {}", e);
+impl Subscription {
+    fn open() -> Result<Self> {
+        Self::connect_with(connect, env::var_os("CONCHY_SOCKET").is_some())
     }
 
-    // Shutdown write half — we only read from here
-    let stream_ref = reader.get_ref();
-    stream_ref.shutdown(std::net::Shutdown::Write).ok();
-
-    let mut internal_state = EventStreamState::default();
-
-    // Read the initial burst of events (niri sends current state immediately).
-    // Use a short timeout to detect when the burst is done.
-    stream_ref
-        .set_read_timeout(Some(std::time::Duration::from_millis(500)))
-        .ok();
-
-    loop {
-        line.clear();
-        match reader.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {
-                if let Ok(event) = serde_json::from_str::<Event>(&line) {
-                    internal_state.apply(event);
+    fn connect_with(mut dial: impl FnMut() -> Result<UnixStream>, counted: bool) -> Result<Self> {
+        if counted {
+            let (mut stream, reply) = Self::request(dial()?, Request::EventStreamWithSnapshot)?;
+            match reply {
+                Ok(Response::EventStreamReady { initial_events }) => {
+                    for _ in 0..initial_events {
+                        stream.read_event()?;
+                    }
+                    stream.reader.get_ref().set_read_timeout(None)?;
+                    return Ok(stream);
                 }
+                // An older Conchy WM rejects unknown requests. Reopen for the legacy stream.
+                Err(err) => debug!("Using legacy EventStream: {err}"),
+                Ok(other) => anyhow::bail!("unexpected snapshot reply: {other:?}"),
             }
-            Err(e)
-                if e.kind() == std::io::ErrorKind::WouldBlock
-                    || e.kind() == std::io::ErrorKind::TimedOut =>
-            {
+        }
+
+        let (mut stream, reply) = Self::request(dial()?, Request::EventStream)?;
+        match reply {
+            Ok(Response::Handled) => stream.read_legacy_snapshot(Duration::from_millis(500))?,
+            Ok(other) => anyhow::bail!("unexpected EventStream reply: {other:?}"),
+            Err(err) => anyhow::bail!("Niri refused EventStream: {err}"),
+        }
+        Ok(stream)
+    }
+
+    fn request(mut socket: UnixStream, request: Request) -> Result<(Self, Reply)> {
+        socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+        writeln!(socket, "{}", serde_json::to_string(&request)?)?;
+        socket.shutdown(std::net::Shutdown::Write).ok();
+        let mut reader = BufReader::new(socket);
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let reply = serde_json::from_str(&line).context("Failed to parse handshake")?;
+        Ok((
+            Self {
+                reader,
+                state: EventStreamState::default(),
+                line: Vec::new(),
+            },
+            reply,
+        ))
+    }
+
+    // Older servers have no snapshot boundary. Use one budget for the whole
+    // burst so a steady stream cannot keep the desktop from starting.
+    fn read_legacy_snapshot(&mut self, budget: Duration) -> Result<()> {
+        let deadline = Instant::now() + budget;
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            if left.is_zero() {
                 break;
             }
-            Err(e) => return Err(e.into()),
+            self.reader.get_ref().set_read_timeout(Some(left))?;
+            if let Err(err) = self.read_event() {
+                if err.downcast_ref::<std::io::Error>().is_some_and(|e| {
+                    matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    )
+                }) {
+                    break;
+                }
+                return Err(err);
+            }
         }
+        self.reader.get_ref().set_read_timeout(None)?;
+        Ok(())
     }
 
-    Ok(map_state(&internal_state))
-}
-
-/// Follow niri's event stream on a dedicated thread. Each connection opens
-/// with the full state, so a retry after EOF resyncs on its own.
-pub fn start_listener(data: Mutable<CompositorState>, token: RunToken) {
-    token.supervise_blocking("Niri", move |token| run_listener(&data, token));
-}
-
-/// Run the blocking event listener loop.
-fn run_listener(data: &Mutable<CompositorState>, token: &RunToken) -> Result<()> {
-    info!("Starting Niri event listener");
-
-    let mut stream = connect()?;
-
-    // Request event stream
-    let request_json = serde_json::to_string(&Request::EventStream)? + "\n";
-    stream.write_all(request_json.as_bytes())?;
-    stream.flush()?;
-
-    let mut reader = BufReader::new(stream);
-
-    // Read the handshake reply
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    let reply: Reply = serde_json::from_str(&line).context("Failed to parse handshake")?;
-    if let Err(e) = reply {
-        anyhow::bail!("Niri refused EventStream: {}", e);
-    }
-
-    // Shutdown write half
-    reader.get_ref().shutdown(std::net::Shutdown::Write).ok();
-    token.active();
-
-    let mut internal_state = EventStreamState::default();
-
-    // Read events forever
-    loop {
-        line.clear();
-        let bytes_read = reader.read_line(&mut line)?;
-        if bytes_read == 0 {
+    // read_until retains a partial line across the legacy timeout, even if it
+    // falls in the middle of a UTF-8 character.
+    fn read_event(&mut self) -> Result<bool> {
+        if self.reader.read_until(b'\n', &mut self.line)? == 0 || !self.line.ends_with(b"\n") {
             anyhow::bail!("Niri event stream closed");
         }
-
-        let event: Event = match serde_json::from_str(&line) {
-            Ok(ev) => ev,
-            // Niri IPC is not version-bound: an event type we don't know is
-            // safe to skip.
+        let parsed = serde_json::from_slice::<Event>(&self.line);
+        self.line.clear();
+        let event = match parsed {
+            Ok(event) => event,
             Err(e) if e.to_string().starts_with("unknown variant") => {
                 debug!("Skipping unknown Niri event (IPC version mismatch): {e}");
-                continue;
+                return Ok(false);
             }
-            // A known event we failed to read leaves the tracked state out of
-            // sync. Reconnect: every connection opens with the full state.
             Err(e) => anyhow::bail!("unreadable Niri event, resyncing: {e}"),
         };
-
         // The tracker panics on closing a window it never saw; resync instead.
         if let Event::WindowClosed { id } = &event
-            && !internal_state.windows.windows.contains_key(id)
+            && !self.state.windows.windows.contains_key(id)
         {
-            warn!("Niri closed unknown window {id}, resyncing");
-            anyhow::bail!("compositor state out of sync");
+            anyhow::bail!("Niri closed unknown window {id}, resyncing");
         }
-
-        internal_state.apply(event);
-
-        // Map to our generic state and update the Mutable
-        let state = map_state(&internal_state);
-        data.set_neq(state);
+        self.state.apply(event);
+        Ok(true)
     }
+}
+
+/// Read a one-off snapshot for explicit refreshes.
+pub fn fetch_full_state() -> Result<CompositorState> {
+    Ok(map_state(&Subscription::open()?.state))
+}
+
+/// Publish one complete snapshot and hand the same subscription to the listener.
+pub(super) async fn subscribe(token: RunToken) -> Result<Mutable<CompositorState>> {
+    let stream = tokio::task::spawn_blocking(Subscription::open).await??;
+    let data = Mutable::new(map_state(&stream.state));
+    listen(data.clone(), token, Some(stream));
+    Ok(data)
+}
+
+/// Follow the compositor from a new connection, resyncing on every retry.
+pub fn start_listener(data: Mutable<CompositorState>, token: RunToken) {
+    listen(data, token, None);
+}
+
+fn listen(data: Mutable<CompositorState>, token: RunToken, mut initial: Option<Subscription>) {
+    token.supervise_blocking("Niri", move |token| {
+        let mut stream = match initial.take() {
+            Some(stream) => stream,
+            None => {
+                let stream = Subscription::open()?;
+                data.set_neq(map_state(&stream.state));
+                stream
+            }
+        };
+        token.active();
+        loop {
+            if stream.read_event()? {
+                data.set_neq(map_state(&stream.state));
+            }
+        }
+    });
 }
 
 /// Connect to the Conchy WM / Niri IPC socket.
@@ -469,5 +489,85 @@ mod event_parse_tests {
         // A known event with a broken payload is not an "unknown variant".
         let err = serde_json::from_str::<Event>(r#"{"WindowClosed":{"id":"x"}}"#).unwrap_err();
         assert!(!err.to_string().starts_with("unknown variant"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod subscription_tests {
+    use super::*;
+    use std::io::Read;
+
+    fn socket_with(bytes: &[u8]) -> (UnixStream, UnixStream) {
+        let (client, mut server) = UnixStream::pair().unwrap();
+        server.write_all(bytes).unwrap();
+        (client, server)
+    }
+
+    fn assert_request(mut server: UnixStream, expected: &str) {
+        let mut request = String::new();
+        server.read_to_string(&mut request).unwrap();
+        assert_eq!(request, format!("\"{expected}\"\n"));
+    }
+
+    #[test]
+    fn snapshot_ends_before_buffered_live_events() {
+        let (client, server) = socket_with(
+            br#"{"Ok":{"EventStreamReady":{"initial_events":3}}}
+{"WorkspacesChanged":{"workspaces":[]}}
+{"FutureEvent":{}}
+{"WindowsChanged":{"windows":[]}}
+{"KeyboardLayoutsChanged":{"keyboard_layouts":{"names":["English","German"],"current_idx":0}}}
+{"KeyboardLayoutSwitched":{"idx":1}}
+"#,
+        );
+        let mut socket = Some(client);
+        let mut stream = Subscription::connect_with(|| Ok(socket.take().unwrap()), true).unwrap();
+        assert_request(server, "EventStreamWithSnapshot");
+        assert_eq!(stream.reader.get_ref().read_timeout().unwrap(), None);
+        assert_eq!(map_state(&stream.state).keyboard_layout, "Unknown");
+        assert!(stream.read_event().unwrap());
+        assert_eq!(map_state(&stream.state).keyboard_layout, "English");
+        assert!(stream.read_event().unwrap());
+        assert_eq!(map_state(&stream.state).keyboard_layout, "German");
+        assert!(stream.read_event().is_err());
+    }
+
+    #[test]
+    fn incomplete_snapshot_is_not_published() {
+        let (client, server) = socket_with(
+            br#"{"Ok":{"EventStreamReady":{"initial_events":2}}}
+{"WorkspacesChanged":{"workspaces":[]}}
+"#,
+        );
+        server.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(Subscription::connect_with(|| Ok(client.try_clone()?), true).is_err());
+    }
+
+    #[test]
+    fn rejected_extension_retries_with_legacy_request() {
+        let (first, extension) = socket_with(b"{\"Err\":\"unknown request\"}\n");
+        let (second, legacy) = socket_with(
+            br#"{"Ok":"Handled"}
+{"KeyboardLayoutsChanged":{"keyboard_layouts":{"names":["English"],"current_idx":0}}}
+"#,
+        );
+        let mut sockets = [first, second].into_iter();
+        let stream = Subscription::connect_with(|| Ok(sockets.next().unwrap()), true).unwrap();
+        assert_eq!(map_state(&stream.state).keyboard_layout, "English");
+        assert_request(extension, "EventStreamWithSnapshot");
+        assert_request(legacy, "EventStream");
+    }
+
+    #[test]
+    fn legacy_timeout_keeps_partial_event_for_listener() {
+        let (client, mut server) = socket_with(b"{\"Ok\":\"Handled\"}\n{\"ConfigLo");
+        let (mut stream, _) = Subscription::request(client, Request::EventStream).unwrap();
+        stream
+            .read_legacy_snapshot(Duration::from_millis(10))
+            .unwrap();
+        assert_eq!(stream.reader.get_ref().read_timeout().unwrap(), None);
+        server.write_all(b"aded\":{\"failed\":true}}\n").unwrap();
+        assert!(stream.read_event().unwrap());
+        assert!(stream.state.config.failed);
     }
 }

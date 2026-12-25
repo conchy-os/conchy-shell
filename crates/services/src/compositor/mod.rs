@@ -55,25 +55,22 @@ impl CompositorSubscriber {
 
         info!("Detected compositor backend: {}", backend.name());
 
-        // Fetch initial state
-        let initial_state = match backend {
-            #[cfg(feature = "hyprland")]
-            CompositorBackend::Hyprland => hyprland::fetch_full_state()?,
-            CompositorBackend::Niri => niri::fetch_full_state()?,
-            CompositorBackend::Mango => mango::fetch_full_state()?,
-        };
-
-        let data = Mutable::new(initial_state);
         let lifecycle = Lifecycle::new(ServiceMode::Eager);
         let token = lifecycle.begin();
-
-        // Blocking socket listeners, each on its own thread and retried on EOF.
-        match backend {
+        let data = match backend {
             #[cfg(feature = "hyprland")]
-            CompositorBackend::Hyprland => hyprland::start_listener(data.clone(), token.clone()),
-            CompositorBackend::Niri => niri::start_listener(data.clone(), token.clone()),
-            CompositorBackend::Mango => mango::start_listener(data.clone(), token.clone()),
-        }
+            CompositorBackend::Hyprland => {
+                let data = Mutable::new(hyprland::fetch_full_state()?);
+                hyprland::start_listener(data.clone(), token.clone());
+                data
+            }
+            CompositorBackend::Niri => niri::subscribe(token.clone()).await?,
+            CompositorBackend::Mango => {
+                let data = Mutable::new(mango::fetch_full_state()?);
+                mango::start_listener(data.clone(), token.clone());
+                data
+            }
+        };
 
         // Every backend's IPC is a blocking socket round trip (two on Mango
         // for a workspace switch), so commands run on the blocking pool,
