@@ -171,16 +171,13 @@ impl WallpaperModule {
                     .filter(|v| !v.is_empty())
                     .map(PathBuf::from)
                     .or_else(|| {
-                        std::env::var_os("HOME")
-                            .map(|h| PathBuf::from(h).join(".local/state"))
+                        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state"))
                     })
                 {
                     let dir = state_home.join("conchy");
                     let _ = std::fs::create_dir_all(&dir);
-                    let _ = std::fs::write(
-                        dir.join("wallpaper"),
-                        wp_path.to_string_lossy().as_bytes(),
-                    );
+                    let _ =
+                        std::fs::write(dir.join("wallpaper"), wp_path.to_string_lossy().as_bytes());
                 }
                 crate::config::lock_sync::sync_lock_and_greeter_now(sync_enabled, &custom_wp);
             });

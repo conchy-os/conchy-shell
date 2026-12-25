@@ -246,9 +246,11 @@ fn lock_greeter_card(cx: &App) -> gpui::AnyElement {
                                 .weight(FontWeight::SEMIBOLD),
                         )
                         .child(
-                            Label::new("Sync your theme and wallpaper to conchy-lock and conchy-greet")
-                                .size(TextSize::Small)
-                                .color(Color::Muted),
+                            Label::new(
+                                "Sync your theme and wallpaper to conchy-lock and conchy-greet",
+                            )
+                            .size(TextSize::Small)
+                            .color(Color::Muted),
                         ),
                 )
                 .child(toggle),

@@ -82,15 +82,11 @@ pub fn sync_lock_and_greeter_now(sync_enabled: bool, custom_wallpaper: &str) {
     // Sync or remove theme.kdl for `_greeter`.
     let greeter_theme = user_dir.join("theme.kdl");
     if sync_enabled {
-        if let Some(src_theme) = user_config_dir.as_ref().map(|d| d.join("theme.kdl")) {
-            if src_theme.is_file() {
-                if let Err(err) = copy_atomic_readable(&src_theme, &greeter_theme) {
-                    tracing::warn!(
-                        "Could not copy theme to {}: {err}",
-                        greeter_theme.display()
-                    );
-                }
-            }
+        if let Some(src_theme) = user_config_dir.as_ref().map(|d| d.join("theme.kdl"))
+            && src_theme.is_file()
+            && let Err(err) = copy_atomic_readable(&src_theme, &greeter_theme)
+        {
+            tracing::warn!("Could not copy theme to {}: {err}", greeter_theme.display());
         }
     } else if greeter_theme.exists() {
         let _ = fs::remove_file(&greeter_theme);
@@ -167,7 +163,10 @@ fn read_lock_blur_dim(path: &Path) -> (Option<f64>, Option<f64>) {
 fn format_lock_kdl(wallpaper: Option<&Path>, blur: Option<f64>, dim: Option<f64>) -> String {
     let mut out = String::new();
     if let Some(wp) = wallpaper {
-        let escaped = wp.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let escaped = wp
+            .to_string_lossy()
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
         out.push_str(&format!("wallpaper \"{escaped}\"\n"));
     }
     if let Some(b) = blur {
@@ -204,10 +203,10 @@ fn remove_stale_wallpapers(dir: &Path, keep: &Path) {
         if path == keep {
             continue;
         }
-        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-            if name.starts_with("wallpaper.") {
-                let _ = fs::remove_file(&path);
-            }
+        if let Some(name) = path.file_name().and_then(|n| n.to_str())
+            && name.starts_with("wallpaper.")
+        {
+            let _ = fs::remove_file(&path);
         }
     }
 }
