@@ -190,6 +190,8 @@ pub fn text(key: &'static str) -> &'static str {
         "Server" => "Сервер",
         "Session Layout Restore" => "Восстановление сеанса",
         "Session restore" => "Восстановление сеанса",
+        "Set Still" => "Без анимации",
+        "Set with Motion" => "С анимацией",
         "Set Wallpaper" => "Установить обои",
         "Settings" => "Настройки",
         "Shortcuts" => "Сочетания клавиш",
