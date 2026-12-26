@@ -19,7 +19,13 @@ pub fn sync_lock_and_greeter(sync_enabled: bool, custom_wallpaper: &str) {
 }
 
 /// Synchronizes lock screen and greeter files on the current thread.
-pub fn sync_lock_and_greeter_now(sync_enabled: bool, custom_wallpaper: &str) {
+fn sync_lock_and_greeter_now(sync_enabled: bool, custom_wallpaper: &str) {
+    // Palette and wallpaper updates can arrive together. Serialize the cache
+    // writes and resolve the latest selection after acquiring the lock.
+    static SYNC: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = SYNC
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let wallpaper = resolve_effective_wallpaper(sync_enabled, custom_wallpaper);
     let user_config_dir = crate::config::config_dir().ok();
     let user_lock_path = user_config_dir.as_ref().map(|d| d.join("lock.kdl"));
@@ -119,13 +125,49 @@ fn load_state_wallpaper() -> Option<PathBuf> {
         .or_else(|| {
             std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
         })?;
-    let text = fs::read_to_string(base.join("conchy/wallpaper")).ok()?;
+    let dir = base.join("conchy");
+    let text = fs::read_to_string(dir.join("wallpaper")).ok()?;
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return None;
     }
     let path = expand_tilde(trimmed);
-    path.is_file().then_some(path)
+    if !path.is_file() {
+        return None;
+    }
+    match lock_image(path, &dir) {
+        Ok(image) => Some(image),
+        Err(err) => {
+            tracing::warn!("Could not prepare the lock wallpaper: {err}");
+            None
+        }
+    }
+}
+
+/// The lock and greeter decoders support PNG, JPEG and WebP. Extract only
+/// the first GIF frame and keep the original file for the desktop and theme.
+fn lock_image(path: PathBuf, dir: &Path) -> anyhow::Result<PathBuf> {
+    let ext = path.extension().unwrap_or_default();
+    if !ext.eq_ignore_ascii_case("gif") && !ext.eq_ignore_ascii_case("bmp") {
+        return Ok(path);
+    }
+    let mut reader = image::ImageReader::open(&path)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let frame = reader.decode()?;
+    let preview = if frame.width().max(frame.height()) > 2560 {
+        frame.thumbnail(2560, 2560)
+    } else {
+        frame
+    };
+    let tmp = dir.join("lock-background.tmp");
+    let target = dir.join("lock-background.png");
+    preview.save_with_format(&tmp, image::ImageFormat::Png)?;
+    fs::rename(tmp, &target)?;
+    Ok(target)
 }
 
 fn expand_tilde(path: &str) -> PathBuf {
@@ -208,5 +250,44 @@ fn remove_stale_wallpapers(dir: &Path, keep: &Path) {
         {
             let _ = fs::remove_file(&path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Frame, Rgba, RgbaImage, codecs::gif::GifEncoder};
+
+    #[test]
+    fn gif_lock_preview_uses_only_the_first_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("two.GIF");
+        let first = RgbaImage::from_pixel(8, 8, Rgba([255, 0, 0, 255]));
+        let second = RgbaImage::from_pixel(8, 8, Rgba([0, 0, 255, 255]));
+        {
+            let mut gif = GifEncoder::new(fs::File::create(&path).unwrap());
+            gif.encode_frame(Frame::new(first.clone())).unwrap();
+            gif.encode_frame(Frame::new(second)).unwrap();
+        }
+        let preview = lock_image(path.clone(), dir.path()).unwrap();
+        assert_eq!(image::open(&preview).unwrap().to_rgba8(), first);
+        assert_eq!(lock_image(preview.clone(), dir.path()).unwrap(), preview);
+        assert_eq!(
+            image::ImageFormat::from_path(&path).unwrap(),
+            image::ImageFormat::Gif
+        );
+    }
+
+    #[test]
+    fn bmp_lock_preview_is_static_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.bmp");
+        RgbaImage::new(16, 8).save(&path).unwrap();
+        let preview = lock_image(path, dir.path()).unwrap();
+        assert_eq!(image::image_dimensions(&preview).unwrap(), (16, 8));
+        assert_eq!(
+            image::guess_format(&fs::read(preview).unwrap()).unwrap(),
+            image::ImageFormat::Png
+        );
     }
 }

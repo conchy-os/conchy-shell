@@ -155,10 +155,26 @@ Colours are extracted in-process (no external tool needed); `matugen` is only a
 fallback for image formats the shell can't decode. The same switch and variant
 picker sit in the Themes pane of `;cfg`.
 
-Wallpapers are set through `awww`. A build with the `hyprland` cargo feature
-falls back to `hyprpaper` (`hyprctl hyprpaper`) when only it is installed. The wallpaper currently up is read back from
-the same tool, falling back to the last one this shell set
-(`$XDG_STATE_HOME/conchy/wallpaper`).
+The `;wp` picker combines the configured directory and
+`/usr/share/backgrounds/conchy`. With `conchy-wallpaper`, press **Enter** to
+apply a still PNG, JPEG, WebP or BMP to every display. **Shift+Enter** applies
+the same image with motion. Use **Enter** on it again to stop the effect.
+GIFs play automatically. **Tab** or a right-click opens the actions menu.
+
+The session normally supervises `conchy-wallpaper daemon`. Shell can also start
+it when running standalone. The daemon restores its own settings and manages
+output hotplug and the overview backdrop. A running `awww` session keeps using
+that engine until the next login if the native daemon is absent. Shell also
+supports `awww` when `conchy-wallpaper` is missing and, with the `hyprland`
+Cargo feature, `hyprpaper` when only that engine is installed.
+
+For CLI changes, use `conchy-wallpaper set /path/to/image.png --motion` or
+omit `--motion` to apply the static image. Shell follows changes to the global
+source path in `$XDG_STATE_HOME/conchy/wallpaper` and reads the active source
+with `conchy-wallpaper query`. Palette extraction uses the source image or
+first GIF frame once per selection. With `sync_lock_greeter` enabled, the lock
+and login screens use a static background. Shell converts GIF and BMP sources
+to `$XDG_STATE_HOME/conchy/lock-background.png` for their image decoders.
 
 ## 6. Night Light (`night_light`)
 

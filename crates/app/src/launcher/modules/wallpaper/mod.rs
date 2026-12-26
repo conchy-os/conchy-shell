@@ -7,8 +7,10 @@ pub mod config;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use futures_signals::signal::SignalExt;
+use futures_util::StreamExt;
 use gpui::{AnyElement, App, Context, Global, Hsla, SharedString, Window, div, prelude::*, px};
-use services::WallpaperCommand;
+use services::{WallpaperCommand, WallpaperEngine};
 use ui::{
     ActiveTheme, Base16Palette, Color, Icon, IconName, IconSize, Label, LabelCommon,
     MaterialPalette, Radius, Spacing, TextSize, Theme, WallpaperPalettes,
@@ -20,7 +22,7 @@ use crate::launcher::action::{Action, Outcome};
 use crate::launcher::content::{Content, EmptyView, Grid, Item, ItemIcon};
 use crate::launcher::modules::theme::{apply_material, apply_palette, palette_is_active};
 use crate::launcher::page::{LauncherPage, ModuleDescriptor, ModuleMeta};
-use crate::state::AppState;
+use crate::state::{AppState, watch};
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "bmp", "webp"];
 
@@ -114,8 +116,7 @@ pub struct WallpaperModule {
     scanning: bool,
     columns: usize,
     matugen: bool,
-    matugen_scheme: WallpaperScheme,
-    auto_theme: bool,
+    apply_failed: bool,
 }
 
 impl WallpaperModule {
@@ -142,6 +143,9 @@ impl WallpaperModule {
         })
         .detach();
 
+        watch(cx, AppState::wallpaper(cx).subscribe(), |_, _, cx| {
+            cx.notify()
+        });
         cx.default_global::<GeneratedTheme>();
         cx.observe_global::<GeneratedTheme>(|_, cx| cx.notify())
             .detach();
@@ -152,40 +156,59 @@ impl WallpaperModule {
             scanning: true,
             columns: config.columns.max(1),
             matugen: config.matugen,
-            matugen_scheme: config.matugen_scheme,
-            auto_theme: config.auto_theme,
+            apply_failed: false,
         }
     }
+}
 
-    fn apply(&self, path: PathBuf, name: SharedString, cx: &mut Context<Self>) {
-        AppState::wallpaper(cx).dispatch(WallpaperCommand::SetWallpaper(path.clone()));
-        let wp_cfg = &cx.config().launcher.modules.wallpaper;
-        if wp_cfg.sync_lock_greeter {
-            let sync_enabled = wp_cfg.sync_lock_greeter;
-            let custom_wp = wp_cfg.lock_wallpaper.clone();
-            let wp_path = path.clone();
-            std::thread::spawn(move || {
-                // Ensure lock/greeter get the newly chosen image right away even
-                // before `awww img`'s 1s fade finishes saving state.
-                if let Some(state_home) = std::env::var_os("XDG_STATE_HOME")
-                    .filter(|v| !v.is_empty())
-                    .map(PathBuf::from)
-                    .or_else(|| {
-                        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state"))
-                    })
-                {
-                    let dir = state_home.join("conchy");
-                    let _ = std::fs::create_dir_all(&dir);
-                    let _ =
-                        std::fs::write(dir.join("wallpaper"), wp_path.to_string_lossy().as_bytes());
+fn set_action(
+    cx: &Context<WallpaperModule>,
+    path: PathBuf,
+    title: &'static str,
+    motion: bool,
+) -> Action {
+    Action::listener(crate::language::text(title), cx, move |_, _, cx| {
+        let request = AppState::wallpaper(cx).request(WallpaperCommand::SetWallpaper {
+            path: path.clone(),
+            motion,
+        });
+        cx.spawn(async move |this, cx| {
+            let failed = request.await.is_err();
+            let _ = this.update(cx, |this, cx| {
+                this.apply_failed = failed;
+                cx.notify();
+            });
+        })
+        .detach();
+        Outcome::Stay
+    })
+    .icon(if motion {
+        IconName::Sparkles
+    } else {
+        IconName::Image
+    })
+}
+
+/// Follow successful selections even after the launcher closes. The service
+/// also reports CLI changes, so both routes use the same source image.
+fn follow_selections(cx: &mut App) {
+    let mut changes = AppState::wallpaper(cx).subscribe().to_stream();
+    cx.spawn(async move |cx| {
+        while let Some(data) = changes.next().await {
+            let Some(path) = data.current else { continue };
+            cx.update(|cx| {
+                let config = &cx.config().launcher.modules.wallpaper;
+                if config.sync_lock_greeter {
+                    crate::config::sync_lock_and_greeter(true, &config.lock_wallpaper);
                 }
-                crate::config::lock_sync::sync_lock_and_greeter_now(sync_enabled, &custom_wp);
+                if config.matugen || config.auto_theme {
+                    let name = wallpaper_name(&path);
+                    generate_theme(path, name, config.matugen_scheme, config.auto_theme, cx);
+                }
             });
         }
-        if self.matugen || self.auto_theme {
-            generate_theme(path, name, self.matugen_scheme, self.auto_theme, cx);
-        }
-    }
+    })
+    .detach();
 }
 
 /// The name a wallpaper's theme goes by: the file name without extension, as
@@ -291,6 +314,7 @@ pub(crate) fn regenerate_from_current(apply: bool, cx: &mut App) {
 /// A theme the user picked by hand is left alone: only the default theme and
 /// themes generated from an earlier wallpaper follow the wallpaper.
 pub(crate) fn sync_theme_with_wallpaper(cx: &mut App) {
+    follow_selections(cx);
     let config = &cx.config().launcher.modules.wallpaper;
     crate::config::sync_lock_and_greeter(config.sync_lock_greeter, &config.lock_wallpaper);
     if !config.auto_theme {
@@ -306,6 +330,10 @@ pub(crate) fn sync_theme_with_wallpaper(cx: &mut App) {
             return;
         };
         cx.update(|cx| {
+            // A selection made while the startup query was pending wins.
+            if AppState::wallpaper(cx).get().current.is_some() {
+                return;
+            }
             let name = wallpaper_name(&path);
             let theme = cx.theme();
             let follows_wallpaper = theme.name == "Eclipse"
@@ -391,6 +419,7 @@ pub(crate) fn palette_chip(
 
 impl LauncherPage for WallpaperModule {
     fn content(&mut self, _query: &str, cx: &mut Context<Self>) -> Content {
+        let native = AppState::wallpaper(cx).get().engine == WallpaperEngine::Conchy;
         let dir = self.directory.display().to_string();
         let empty = if self.scanning {
             EmptyView::new(format!("Scanning {dir}…"))
@@ -402,35 +431,31 @@ impl LauncherPage for WallpaperModule {
             .loading(self.scanning)
             .empty(empty)
             .items(self.entries.iter().map(|entry| {
-                let path = entry.path.clone();
-                let name: SharedString = entry.name.clone().into();
                 let location = entry.path.to_string_lossy().to_string();
-                Item::new(location.clone(), name.clone())
+                let motion_available = native && entry.extension != "GIF";
+                let primary = if motion_available {
+                    "Set Still"
+                } else {
+                    "Set Wallpaper"
+                };
+                let mut item = Item::new(location.clone(), entry.name.clone())
                     .keywords(entry.extension.clone())
                     .icon(ItemIcon::Thumbnail {
                         path: entry.path.clone(),
                         mtime: entry.mtime,
                     })
-                    .action(
-                        Action::listener(
-                            crate::language::text("Set Wallpaper"),
-                            cx,
-                            move |this, _, cx| {
-                                this.apply(path.clone(), name.clone(), cx);
-                                Outcome::Stay
-                            },
-                        )
-                        .icon(IconName::Image),
-                    )
-                    .action(
-                        Action::open(location.clone())
-                            .title(crate::language::text("Open in Viewer")),
-                    )
-                    .action(
-                        Action::copy(location)
-                            .title("Copy Path")
-                            .shortcut("ctrl-shift-c"),
-                    )
+                    .action(set_action(cx, entry.path.clone(), primary, false));
+                if motion_available {
+                    item = item.action(set_action(cx, entry.path.clone(), "Set with Motion", true));
+                }
+                item.action(
+                    Action::open(location.clone()).title(crate::language::text("Open in Viewer")),
+                )
+                .action(
+                    Action::copy(location)
+                        .title("Copy Path")
+                        .shortcut("ctrl-shift-c"),
+                )
             }))
             .into()
     }
@@ -440,6 +465,21 @@ impl LauncherPage for WallpaperModule {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        if self.apply_failed {
+            return Some(
+                div()
+                    .px(Spacing::XLarge.pixels())
+                    .py(Spacing::Medium.pixels())
+                    .child(
+                        Label::new(crate::language::tr(
+                            "Could not set wallpaper",
+                            "Не удалось установить обои",
+                        ))
+                        .color(Color::Error),
+                    )
+                    .into_any_element(),
+            );
+        }
         if !self.matugen {
             return None;
         }
