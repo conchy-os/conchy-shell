@@ -105,6 +105,7 @@ impl ActiveWindow {
         ("chrome", IconName::Chrome),
         ("chromium", IconName::Chrome),
         ("telegram", IconName::Telegram),
+        ("shinycake.quill", IconName::Telegram),
         ("discord", IconName::Discord),
         ("vesktop", IconName::Discord),
         ("slack", IconName::Slack),
