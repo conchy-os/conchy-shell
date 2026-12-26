@@ -141,11 +141,16 @@ impl Config {
             Ok(theme) => {
                 theme::desktop::sync(&theme);
                 Theme::set(theme, cx);
-                AppState::notification(cx).clear_local(LocalSlot::ThemeError);
+                // The portal-only host also watches themes but has no notification service.
+                if cx.has_global::<AppState>() {
+                    AppState::notification(cx).clear_local(LocalSlot::ThemeError);
+                }
             }
             Err(err) => {
                 tracing::warn!("Failed to reload theme from disk: {err:#}");
-                notify_parse_failure(LocalSlot::ThemeError, "theme.kdl", &err, cx);
+                if cx.has_global::<AppState>() {
+                    notify_parse_failure(LocalSlot::ThemeError, "theme.kdl", &err, cx);
+                }
             }
         }
     }
