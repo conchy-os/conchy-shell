@@ -574,7 +574,7 @@ fn lookup_icon(key: &str) -> Option<IconName> {
     match key {
         "discord" | "vesktop" => Some(IconName::Discord),
         "slack" => Some(IconName::Slack),
-        "telegram" | "telegram-desktop" => Some(IconName::Telegram),
+        "telegram" | "telegram-desktop" | "quill" => Some(IconName::Telegram),
         "spotify" => Some(IconName::Spotify),
         "firefox" => Some(IconName::Firefox),
         // Chromium's mark is Chrome's shape in a single colour, and the alpha
@@ -650,6 +650,7 @@ const ICON_HINTS: &[(&str, IconName)] = &[
     ("chrome", IconName::Chrome),
     ("chromium", IconName::Chrome),
     ("telegram", IconName::Telegram),
+    ("shinycake.quill", IconName::Telegram),
     ("discord", IconName::Discord),
     ("vesktop", IconName::Discord),
     ("slack", IconName::Slack),

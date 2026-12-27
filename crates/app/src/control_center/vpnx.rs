@@ -582,7 +582,7 @@ fn render_dpi_row(
         _ => (crate::language::text("Off"), theme.colors.text_muted),
     };
 
-    let enabled = data.dpi_enabled;
+    let enabled = data.dpi_switch_on();
     let svc_toggle = service.clone();
     let svc_tune = service.clone();
     let hover = theme.colors.element_hover;
