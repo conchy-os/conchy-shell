@@ -12,6 +12,20 @@
 Anything left out takes its default. `conchy-shell --validate` parses all three
 and says where one gave up.
 
+### Quill
+
+The shell exports the active palette to
+`$XDG_CONFIG_HOME/conchy/themes/Conchy.tdesktop-theme` (normally under
+`~/.config`). In Quill's Appearance settings, import this file once and turn
+off chat wallpapers and automatic night mode. Keep **Use system window frame**
+off on Wayland. Quill watches the imported file, including atomic replacements.
+The palette supplies its own light or dark colors and translucent backgrounds.
+Conchy WM applies the same blur as Files. Game mode and software rendering
+disable compositor blur.
+
+Select another theme in Quill to stop following Conchy. The shell only writes
+the exported file, leaving Quill preferences and Telegram sessions untouched.
+
 ### Automatic power profile
 
 Open `;power` or select the battery card and toggle **Auto**. The shell saves

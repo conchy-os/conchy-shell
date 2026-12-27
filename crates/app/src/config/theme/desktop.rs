@@ -136,6 +136,9 @@ async fn reload_terminals() {
 
 pub(crate) fn sync(theme: &Theme) {
     let Ok(dir) = config_dir() else { return };
+    if let Err(err) = super::quill::sync(&dir, theme) {
+        tracing::warn!("Failed to publish Quill theme: {err:#}");
+    }
     if let Some(home) = dir.parent()
         && let Err(err) = super::firefox::sync(home, theme)
     {

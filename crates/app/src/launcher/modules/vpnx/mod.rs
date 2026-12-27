@@ -19,6 +19,7 @@ use ui::{
 
 use self::config::VpnxModuleConfig;
 use self::pages::{GroupNodesPage, ProfileDetailPage, SecretPromptPage};
+use crate::language::tr;
 use crate::launcher::action::{Action, ActionPanel, Outcome};
 use crate::launcher::content::{
     Accessory, Content, Detail, EmptyView, Item, List, Metadata, Section,
@@ -186,7 +187,7 @@ impl VpnxModule {
 
     fn toggle_dpi(&self) {
         self.service
-            .dispatch(VpnxCommand::SetDpiEnabled(!self.data.dpi_enabled));
+            .dispatch(VpnxCommand::SetDpiEnabled(!self.data.dpi_switch_on()));
     }
 
     fn global_actions(&self, cx: &Context<Self>) -> Vec<Action> {
@@ -501,7 +502,7 @@ impl VpnxModule {
             ],
         ) {
             let svc_toggle = self.service.clone();
-            let next_enabled = !self.data.dpi_enabled;
+            let next_enabled = !self.data.dpi_switch_on();
             let svc_tune = self.service.clone();
 
             let panel = ActionPanel::new()
@@ -529,6 +530,8 @@ impl VpnxModule {
 
             let subtitle = if !self.data.dpi_strategy.is_empty() {
                 self.data.dpi_strategy.clone()
+            } else if self.data.dpi_state == "starting" {
+                tr("Waiting for network", "Ожидание сети").to_string()
             } else if self.data.dpi_enabled {
                 "Zapret2 (nfqws2) active".to_string()
             } else {
@@ -1473,7 +1476,7 @@ impl VpnxModule {
             ],
         ) {
             let svc = self.service.clone();
-            let next_enabled = !self.data.dpi_enabled;
+            let next_enabled = !self.data.dpi_switch_on();
             let strategy_text = if self.data.dpi_strategy.is_empty() {
                 "None selected".to_string()
             } else {
@@ -1489,7 +1492,7 @@ impl VpnxModule {
             items.push(
                 Item::new(
                     "vpnx-dpi-toggle",
-                    if self.data.dpi_enabled {
+                    if !next_enabled {
                         "Disable Zapret2 DPI Bypass"
                     } else {
                         "Enable Zapret2 DPI Bypass"
@@ -1522,6 +1525,81 @@ impl VpnxModule {
                     ),
                 ),
             );
+        }
+
+        if let Some((normal, policy, desktop)) = &self.data.dpi_preferences {
+            let normal = *normal;
+            let current = if *desktop {
+                "Desktop Mode"
+            } else {
+                tr("Normal", "Обычный")
+            };
+            let on = tr("On", "Вкл.");
+            let off = tr("Off", "Выкл.");
+            let title = tr("DPI by default", "DPI по умолчанию");
+            if matches_query(
+                query,
+                &[title, "dpi", "startup", "battery", "автозапуск", "батарея"],
+            ) {
+                let svc = self.service.clone();
+                let panel = ActionPanel::new().action(
+                    Action::new(
+                        if normal {
+                            tr("Turn off by default", "Выключить по умолчанию")
+                        } else {
+                            tr("Turn on by default", "Включить по умолчанию")
+                        },
+                        move |_, _| {
+                            svc.dispatch(VpnxCommand::SetDpiDefault(!normal));
+                            Outcome::Stay
+                        },
+                    )
+                    .icon(IconName::Power),
+                );
+                items.push(Item::new("vpnx-dpi-default", title)
+                    .subtitle(tr("Remembered across logins", "Сохраняется после перезагрузки"))
+                    .icon(IconName::Power)
+                    .accessory(Accessory::tag(if normal {on} else {off}).color(if normal { Color::Success } else { Color::Muted }))
+                    .detail(Detail::new().markdown(tr(
+                        "The DPI switch remembers your choice. Desktop Mode can use its own setting. Turning DPI off stops the helper and removes automatic DIRECT rules.",
+                        "Переключатель DPI запоминает ваш выбор. Для Desktop Mode можно задать отдельное поведение. При отключении DPI служба останавливается, автоматические правила DIRECT удаляются."
+                    )).metadata(Metadata::label(tr("Current mode", "Текущий режим"), current)))
+                    .actions(self.attach_global_actions(panel, cx)));
+            }
+            for (value, label) in [
+                ("inherit", tr("Use default", "Как по умолчанию")),
+                ("on", tr("Always on", "Всегда включать")),
+                ("off", tr("Always off", "Всегда выключать")),
+            ] {
+                if !matches_query(
+                    query,
+                    &["desktop mode", "dpi", "power", "питание", "режим", label],
+                ) {
+                    continue;
+                }
+                let svc = self.service.clone();
+                let panel = ActionPanel::new().action(
+                    Action::new(label, move |_, _| {
+                        svc.dispatch(VpnxCommand::SetDpiDesktop(value));
+                        Outcome::Stay
+                    })
+                    .icon(IconName::Settings),
+                );
+                let mut row = Item::new(format!("vpnx-dpi-desktop-{value}"), label)
+                    .subtitle("Desktop Mode")
+                    .icon(IconName::Settings)
+                    .detail(Detail::new().markdown(tr(
+                        "Desktop Mode follows conchy-idle. Leaving it restores your default. With a separate setting, the DPI switch changes only the current mode. DPI routes selected sites directly through your ISP in Rule mode.",
+                        "Desktop Mode определяет conchy-idle. При выходе возвращается обычная настройка. Если выбрано отдельное поведение, переключатель DPI меняет только текущий режим. В режиме Rule некоторые сайты пойдут напрямую через провайдера."
+                    )).metadata(Metadata::label(tr("Current mode", "Текущий режим"), current))
+                    .metadata(Metadata::label(title, if normal {on} else {off})))
+                    .actions(self.attach_global_actions(panel, cx));
+                if value == policy {
+                    row = row
+                        .accessory(Accessory::tag(tr("Selected", "Выбрано")).color(Color::Accent));
+                }
+                items.push(row);
+            }
         }
 
         // 2. Auto-tune DPI Strategy
