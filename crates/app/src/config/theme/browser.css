@@ -5,6 +5,10 @@
   }
   :root { --tab-border-radius: 6px !important; }
   #urlbar-background, #urlbar > .urlbar-background { border-radius: 7px !important; }
+  /* Keep the toolbar near 175% on 2x displays. */
+  @media (min-resolution: 1.9dppx) {
+    #navigator-toolbox { zoom: 0.875 !important; }
+  }
   @scope (:root:not([theme-effective-id="firefox@conchy.os"])) {
   :root {
     --toolbar-bgcolor: @panel !important;

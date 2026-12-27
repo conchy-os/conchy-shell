@@ -621,10 +621,8 @@ impl Launcher {
                     on_change(value, window, cx);
                 }
             }
-            NavKey::Left | NavKey::Right | NavKey::Up | NavKey::Down
-                if self.query().is_empty() && self.metas[self.route.module].id == "power" =>
-            {
-                let split = self.entries.partition_point(|entry| entry.section == 0);
+            NavKey::Left | NavKey::Right | NavKey::Up | NavKey::Down if self.power_overview() => {
+                let split = self.entries.partition_point(|entry| entry.section < 2);
                 self.selected = power_neighbor(self.selected, split, count, key);
             }
             NavKey::Left if grid => self.selected = self.selected.saturating_sub(1),
@@ -894,6 +892,13 @@ impl Launcher {
         }
     }
 
+    // Subpages and filtered results use the regular, scrollable list.
+    fn power_overview(&self) -> bool {
+        self.stack.is_empty()
+            && self.metas[self.route.module].id == "power"
+            && self.query().is_empty()
+    }
+
     /// Keep navigation hints short enough to leave room for actions.
     fn footer_left(&self) -> String {
         if self.detail_focus.is_some() {
@@ -904,10 +909,7 @@ impl Launcher {
             return crate::language::tr("Esc to go back", "Esc Назад").to_string();
         }
         let meta = &self.metas[self.route.module];
-        if meta.id == "power"
-            && self.query().is_empty()
-            && self.entries.iter().any(|e| e.section == 1)
-        {
+        if self.power_overview() && self.entries.iter().any(|e| e.section == 2) {
             return crate::language::tr("↑ ↓  Select   ← →  Column", "↑ ↓  Выбор   ← →  Колонка")
                 .into();
         }
@@ -1116,11 +1118,17 @@ impl Launcher {
                 };
                 row::empty_view(empty)
             }
-            Body::Collection(collection) if self.metas[self.route.module].id == "power" => {
-                // Both sections fit in full. Keep the existing action indices and
-                // render each section vertically, independent of its neighbour.
-                let mut columns = div().flex().w_full().gap(px(10.)).px(px(10.)).py(px(6.));
-                for (index, section) in collection.sections.iter().enumerate() {
+            Body::Collection(collection) if self.power_overview() => {
+                // The first item spans both columns. The optional profile and
+                // charge sections share the space below, including on AC-only PCs.
+                let modes = div()
+                    .w_full()
+                    .h(px(56.))
+                    .flex_none()
+                    .px(px(5.))
+                    .child(self.render_row(self.entry_rows[0], window, cx));
+                let mut columns = div().flex().w_full().gap(px(12.));
+                for (index, section) in collection.sections.iter().enumerate().skip(1) {
                     let mut rows = Vec::new();
                     for (ix, row) in self.rows.iter().enumerate() {
                         if let Row::Items(range) = row
@@ -1170,7 +1178,16 @@ impl Launcher {
                             .children(rows),
                     );
                 }
-                scroll(columns.into_any_element(), &self.body_scroll)
+                let overview = div()
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .px(px(10.))
+                    .py(px(8.))
+                    .gap(px(6.))
+                    .child(modes)
+                    .child(columns);
+                scroll(overview.into_any_element(), &self.body_scroll)
             }
             Body::Collection(collection) => {
                 let this = cx.entity().downgrade();
@@ -1461,7 +1478,7 @@ pub fn launcher_target_size(
         return Size::new(px(424.), px(428.));
     }
     if module_id == "power" {
-        return Size::new(px(510.), px(416.));
+        return Size::new(px(632.), px(488.));
     }
     let (mod_width, mod_height) = match module_id {
         "config" => (config.modules.config.width, config.modules.config.height),
@@ -1499,35 +1516,52 @@ enum NavKey {
     Enter,
 }
 
+/// Entry zero is the full-width modes button. The first column occupies
+/// 1..split and the second split..count. Either column may be absent.
 fn power_neighbor(current: usize, split: usize, count: usize, key: NavKey) -> usize {
-    if count == 0 {
+    if count <= 1 {
         return 0;
     }
+    if current == 0 {
+        return match key {
+            NavKey::Down => 1,
+            NavKey::Up => split.saturating_sub(1).max(1),
+            NavKey::Right if split < count => split,
+            _ => 0,
+        };
+    }
     let (start, end) = if current < split {
-        (0, split)
+        (1, split)
     } else {
         (split, count)
     };
     match key {
-        NavKey::Down if current + 1 == end => start,
+        NavKey::Down if current + 1 == end => 0,
         NavKey::Down => current + 1,
-        NavKey::Up if current == start => end - 1,
+        NavKey::Up if current == start => 0,
         NavKey::Up => current - 1,
-        _ if split == 0 || split >= count => current,
-        NavKey::Left if current >= split => (current - split).min(split - 1),
-        NavKey::Right if current < split => (current + split).min(count - 1),
+        NavKey::Left if current >= split => (current - split + 1).min(split - 1),
+        NavKey::Right if current < split && split < count => (current - 1 + split).min(count - 1),
         _ => current,
     }
 }
 
 #[test]
-fn power_columns_keep_the_row_and_clamp_at_the_last_profile() {
-    assert_eq!(power_neighbor(1, 3, 7, NavKey::Right), 4);
-    assert_eq!(power_neighbor(2, 3, 7, NavKey::Down), 0);
-    assert_eq!(power_neighbor(3, 3, 7, NavKey::Up), 6);
-    assert_eq!(power_neighbor(0, 3, 3, NavKey::Up), 2);
-    assert_eq!(power_neighbor(6, 3, 7, NavKey::Left), 2);
+fn power_overview_reaches_both_columns_from_modes() {
+    assert_eq!(power_neighbor(0, 5, 9, NavKey::Down), 1);
+    assert_eq!(power_neighbor(0, 5, 9, NavKey::Right), 5);
+    assert_eq!(power_neighbor(1, 5, 9, NavKey::Up), 0);
+    assert_eq!(power_neighbor(5, 5, 9, NavKey::Up), 0);
+    assert_eq!(power_neighbor(2, 5, 9, NavKey::Right), 6);
+    assert_eq!(power_neighbor(8, 4, 9, NavKey::Left), 3);
+    assert_eq!(power_neighbor(8, 5, 9, NavKey::Down), 0);
+}
+
+#[test]
+fn power_overview_handles_missing_hardware() {
     assert_eq!(power_neighbor(2, 3, 3, NavKey::Right), 2);
+    assert_eq!(power_neighbor(0, 3, 3, NavKey::Up), 2);
+    assert_eq!(power_neighbor(0, 1, 1, NavKey::Down), 0);
     assert_eq!(power_neighbor(0, 0, 0, NavKey::Left), 0);
 }
 

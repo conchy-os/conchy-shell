@@ -1,3 +1,5 @@
+mod modes;
+
 use crate::config::{ConfigSignals, State};
 use crate::launcher::{
     action::{Action, ActionPanel, Outcome},
@@ -44,7 +46,7 @@ impl LauncherPage for Power {
         let service = AppState::upower(cx);
         let data = service.get();
         let current = data.power_profile;
-        let mut list = List::new();
+        let mut list = List::new().section(modes::entry());
         if data.power_profiles_available {
             let mut profiles =
                 Section::new(tr("Power profile", "Профиль питания")).subtitle(current.label());
