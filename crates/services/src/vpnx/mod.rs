@@ -237,6 +237,9 @@ pub struct VpnxData {
     pub overlays: Vec<OverlayInfo>,
     /// The local `overlay.yaml` (merged last); empty with older daemons.
     pub overlay_path: String,
+    /// Default choice, Desktop Mode override, and effective Desktop Mode.
+    /// Older VPNx daemons have no separate preference property.
+    pub dpi_preferences: Option<(bool, String, bool)>,
     /// Whether Zapret2 DPI bypass is enabled.
     pub dpi_enabled: bool,
     /// Zapret2 DPI state: `"off"`, `"starting"`, `"running"`, `"tuning"`, `"error"`.
@@ -348,6 +351,20 @@ impl VpnxData {
         }
     }
 
+    /// Let the user cancel a pending automatic start even before a helper exists.
+    pub fn dpi_switch_on(&self) -> bool {
+        if matches!(self.dpi_state.as_str(), "starting" | "tuning")
+            && let Some((normal, policy, desktop)) = &self.dpi_preferences
+        {
+            return match (*desktop, policy.as_str()) {
+                (true, "on") => true,
+                (true, "off") => false,
+                _ => *normal,
+            };
+        }
+        self.dpi_enabled
+    }
+
     /// Whether Zapret2 DPI bypass is actively running.
     pub fn is_dpi_running(&self) -> bool {
         self.dpi_state == "running"
@@ -393,6 +410,8 @@ pub enum VpnxCommand {
     /// Open the local overlay.yaml in the default editor, creating it first.
     OpenLocalOverlay,
     SetDpiEnabled(bool),
+    SetDpiDefault(bool),
+    SetDpiDesktop(&'static str),
     AutotuneDpi,
     RefreshGroups,
     /// Give mihomo CAP_NET_ADMIN via polkit, then re-apply the mode.
@@ -466,6 +485,8 @@ impl std::fmt::Debug for VpnxCommand {
             Self::UpdateOverlays => f.write_str("UpdateOverlays"),
             Self::OpenLocalOverlay => f.write_str("OpenLocalOverlay"),
             Self::SetDpiEnabled(enabled) => f.debug_tuple("SetDpiEnabled").field(enabled).finish(),
+            Self::SetDpiDefault(enabled) => f.debug_tuple("SetDpiDefault").field(enabled).finish(),
+            Self::SetDpiDesktop(policy) => f.debug_tuple("SetDpiDesktop").field(policy).finish(),
             Self::AutotuneDpi => f.write_str("AutotuneDpi"),
             Self::RefreshGroups => f.write_str("RefreshGroups"),
             Self::GrantTun => f.write_str("GrantTun"),
@@ -556,6 +577,8 @@ impl VpnxSubscriber {
             VpnxCommand::UpdateOverlays => vpnx.update_overlays().await?,
             VpnxCommand::OpenLocalOverlay => open_local_overlay(&vpnx.overlay_path().await?)?,
             VpnxCommand::SetDpiEnabled(enabled) => vpnx.set_dpi_enabled(enabled).await?,
+            VpnxCommand::SetDpiDefault(enabled) => vpnx.set_dpi_default(enabled).await?,
+            VpnxCommand::SetDpiDesktop(policy) => vpnx.set_dpi_desktop(policy).await?,
             VpnxCommand::AutotuneDpi => {
                 let _selected = vpnx.autotune_dpi().await?;
             }
@@ -872,6 +895,7 @@ async fn refresh(
         .and_then(|json| parse_active_target_json(&json));
     let auto_fastest = vpnx.auto_fastest().await.unwrap_or(false);
     let community_rules = vpnx.community_rules().await.unwrap_or(false);
+    let dpi_preferences = vpnx.dpi_preferences().await.ok();
     let dpi_enabled = vpnx.dpi_enabled().await.unwrap_or(false);
     let dpi_state = vpnx
         .dpi_state()
@@ -912,6 +936,7 @@ async fn refresh(
         d.community_rules = community_rules;
         d.overlays = overlays;
         d.overlay_path = overlay_path;
+        d.dpi_preferences = dpi_preferences;
         d.dpi_enabled = dpi_enabled;
         d.dpi_state = dpi_state;
         d.dpi_strategy = dpi_strategy;
@@ -1222,6 +1247,23 @@ mod tests {
         assert!(!overlays[1].has_token);
         assert!(overlays[1].builtin);
         assert!(parse_overlays_json("").is_empty());
+    }
+
+    #[test]
+    fn dpi_switch_can_cancel_startup_without_claiming_running() {
+        let mut data = VpnxData {
+            dpi_state: "starting".into(),
+            dpi_preferences: Some((false, "on".into(), true)),
+            ..Default::default()
+        };
+        assert!(data.dpi_switch_on());
+        assert!(!data.is_dpi_running());
+        data.dpi_preferences = Some((false, "on".into(), false));
+        assert!(!data.dpi_switch_on());
+        data.dpi_preferences = Some((true, "inherit".into(), true));
+        assert!(data.dpi_switch_on());
+        data.dpi_state = "error".into();
+        assert!(!data.dpi_switch_on());
     }
 
     #[test]
