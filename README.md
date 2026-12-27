@@ -1,112 +1,70 @@
 # Conchy Shell
 
-GPU-accelerated desktop shell, status bar, dock, OSD, launcher, and control center for **Conchy OS** (`github.com/conchy-os`).
+Launch an app, choose a wallpaper or adjust a display from the keyboard. The panel, dock, notifications, on-screen indicators and control center share one Wayland process built with Rust and GPUI.
 
-Built in 100% Rust using Zed's GPU-accelerated **GPUI** framework for Wayland (`zwlr_layer_shell_v1`), integrating natively with `conchy-wm` via `conchy-ipc` and synchronized live via `conchy-config` D-Bus service.
+[Conchy OS](https://github.com/conchy-os/conchy-os) · [Window manager](https://github.com/conchy-os/conchy-wm) · [Wallpaper](https://github.com/conchy-os/conchy-wallpaper) · [Settings](https://github.com/conchy-os/conchy-config)
 
----
+![Typing ;wp in the launcher and moving between wallpaper previews](docs/media/launcher.gif)
 
-## 🧭 Key Features & Architecture
+## Discover the launcher
 
-- **GPU-Accelerated & Low Latency:** Powered by GPUI and Vulkan/wgpu pipelines, delivering sub-millisecond input response, smooth 120–240Hz frame presentation, and near-zero CPU overhead (~40-50MB RSS).
-- **Single-Instance Architecture:** The main shell runs as a persistent daemon holding the GPU context. Secondary CLI invocations communicate over a fast UNIX domain socket (`$XDG_RUNTIME_DIR/conchy-shell.sock`) in `< 1ms` and exit immediately without spawning secondary GPU runtimes.
-- **Strict Threading & Concurrency Isolation:**
-  - **Zero-lock UI thread:** Background services (`conchy-ipc`, `conchy-config`, PipeWire, Bluetooth, Battery) run in a Tokio pool, publishing updates via lock-free reactive signals (`futures_signals::Mutable<T>`).
-  - **Non-blocking commands:** Actions to the window manager run asynchronously through `JobQueue` on `spawn_blocking`.
-  - **Leak Prevention:** Long-running socket and bus listeners are supervised via `Lifecycle` and generational `RunToken`s to eliminate ghost/zombie threads on reconnect.
-- **Scrolling Ribbon & Window Minimizing:**
-  - Native integration with `conchy-wm`'s horizontal scrolling ribbon and column management.
-  - Full support for window minimizing (`Action::MinimizeWindow`): minimized windows are surfaced in the dock with subtle translucent styling, unminimizing and focusing in a single click.
-- **Shortcuts in the UI:** `;cfg` → Shortcuts rebinds, adds and removes the compositor's keys (stored in `~/.config/conchy/shortcuts.kdl`, read by `conchy-wm`). Tapping **Super** opens the launcher, also over fullscreen apps if you want; see [docs/CONFIG_SPEC.md](docs/CONFIG_SPEC.md#4-keyboard-shortcuts-shortcutskdl).
-- **System settings in the UI:** `;cfg` → *System* holds the pages that change the machine, not only the shell:
-  - **Mouse & Touchpad** (speed, acceleration, natural scrolling, tap to click…) and **Keyboard** (layouts and variants, the switching key, Caps Lock, repeat delay and rate). On Conchy WM they are written to the `input` block of `~/.config/conchy/wm.kdl`, which the compositor reloads; on Hyprland (a `--features hyprland` build) they are applied through `hyprctl eval` and kept in `~/.config/conchy/input.kdl`, applied again when the shell starts.
-  - **Displays & Monitors**: resolution, refresh rate, scale, rotation, arrangement, VRR and on/off, with a 15 s "keep these settings?" countdown. **Profiles** (`~/.config/conchy/displays.kdl`) save a whole setup and put it back by itself when the same monitors are connected, in whichever port.
-  - **Startup applications**: the XDG autostart entries (`~/.config/autostart`, `/etc/xdg/autostart`) with a switch each (`Hidden=true` in a user copy), plus your own programs.
-  - **Appearance**: fonts, text scaling, DPI, cursor and icon themes, written to gsettings, GTK 3/4 `settings.ini`, `xsettingsd`, Xresources and the compositor.
-- **Polkit authentication agent:** the shell registers itself with polkitd as the session's agent (`unix-session` from `XDG_SESSION_ID` or logind), so `pkexec` and privileged actions ask for the password in a shell overlay (who to authenticate as, retry after a wrong password, Escape cancels). The password is checked by `polkit-agent-helper-1`, through `/run/polkit/agent-helper.socket` where systemd provides it and the setuid helper elsewhere (Void). No external GTK/Qt agent is needed in the session.
-- **Dynamic Theming & D-Bus Reactivity:** Listens to `org.conchy.Config` for dynamic size, position, and styling hot-reloading without restarting the shell.
-- **System Integration for Void Linux:**
-  - Native PipeWire and PulseAudio bindings for audio and device management.
-  - Native BlueZ, NetworkManager, UPower, and StatusNotifierItem (SNI) tray support.
-  - Void Linux-friendly power commands (`loginctl` / `zzz` / `elogind`) without `systemd` dependencies.
+Type `;` in the launcher to list commands. A space after a command opens its module.
 
----
+| Command | What you can do |
+| --- | --- |
+| `;wp` | Browse wallpapers and pick a light or dark palette |
+| `;cfg` | Edit shortcuts, fonts, input devices, monitor profiles and startup apps |
+| `;equ` / `;mic` | Adjust the equalizer or microphone effects |
+| `;power` | Manage power and lid behavior |
+| `;pkg` / `;snap` | Manage packages and updates or inspect snapshots |
 
-## 📂 Workspace Crates
+## Control an existing shell
 
-```
-shell/
-├── Cargo.toml               # Workspace manifest
-├── crates/
-│   ├── app/                 # Main binary (conchy-shell): bar, dock, launcher, control center, OSD
-│   ├── services/            # Background hardware & desktop services (conchy-ipc, audio, tray, etc.)
-│   ├── ui/                  # GPUI components, typography, and theme definitions
-│   └── assets/              # Embedded SVG icons and vector assets
-├── config/
-│   └── shell.kdl            # Default KDL configuration specification
-└── docs/                    # Architecture and developer guides
-```
-
----
-
-## 🚀 Usage
-
-### Build
-
-```bash
-# Debug build
-cargo build -p conchy-shell
-
-# Optimized release build
-cargo build -p conchy-shell --release
-
-# With the Hyprland backend, for development on a Hyprland desktop
-cargo build -p conchy-shell --features hyprland
-```
-
-Conchy OS ships Conchy WM, so the default build talks to it (and to niri and
-Mango) only. The Hyprland backend (`hyprctl`, `hyprpaper`) is behind the
-`hyprland` cargo feature.
-
-### Run Daemon
-
-```bash
-# Start shell daemon
-conchy-shell daemon
-```
-
-### Fast CLI Controls (Compositor Keybinds)
-
-When the shell daemon is active, CLI invocations signal the primary instance instantly:
-
-```bash
-# Toggle application launcher
+```sh
 conchy-shell toggle-launcher
-
-# Toggle control center panel
+conchy-shell toggle-launcher ';wp '
 conchy-shell toggle-control-center
-
-# Toggle overview mode
 conchy-shell toggle-overview
-
-# Minimize active window
 conchy-shell toggle-minimize
-
-# Close active window
-conchy-shell close-window
-
-# OSD Volume Controls
-conchy-shell osd volume-up
-conchy-shell osd volume-down
-conchy-shell osd volume-mute
-
-# OSD Brightness Controls
-conchy-shell osd brightness-up
-conchy-shell osd brightness-down
 ```
 
----
+The commands talk to `$XDG_RUNTIME_DIR/conchy-shell.sock`. You can also bind `close-window`, `osd volume-up`, `osd volume-down`, `osd volume-mute`, `osd brightness-up` and `osd brightness-down` in the compositor.
 
-## 📄 License
+## Make it yours
+
+The [configuration reference](docs/CONFIG_SPEC.md) covers the KDL files in `~/.config/conchy/`. Edit shortcuts in `;cfg` or inspect `shortcuts.kdl`. Display profiles remember monitor arrangements, with a timed confirmation when changing modes.
+
+![Wallpaper selection in Conchy Shell](docs/media/wallpapers.jpg)
+
+[Browse the desktop wallpapers](https://github.com/conchy-os/conchy-wallpaper) to see how individual scenes work.
+
+## Build from source
+
+In an empty directory, check out the local dependencies and create the path aliases used by Cargo. See [CI](.github/workflows/ci.yml) for the Void Linux development packages.
+
+```sh
+for repo in shell config wm vpnx portal; do
+    git clone "https://github.com/conchy-os/conchy-$repo.git"
+done
+ln -s conchy-config config
+ln -s conchy-wm compositor
+ln -s conchy-vpnx vpnx
+cd conchy-shell
+cargo build --locked --release -p conchy-shell
+target/release/conchy-shell --validate
+```
+
+Conchy Session normally starts `conchy-shell daemon`. For development, run the daemon on a private Wayland display and session bus. The optional `--features hyprland` build adds the Hyprland backend.
+
+## Inside the shell
+
+| Directory | Responsibility |
+| --- | --- |
+| [app](crates/app) | Layer surfaces, launcher, IPC, portal dialogs and the polkit agent |
+| [services](crates/services) | Compositor events, PipeWire, Bluetooth, NetworkManager, power and tray services |
+| [ui](crates/ui) and [assets](crates/assets) | Components, fonts, theme extraction and icons |
+| [story](crates/story) | Standalone gallery for testing widgets and palettes |
+
+The dock restores minimized windows through Conchy WM. Background services publish updates to the UI, including changes from `org.conchy.Config`.
 
 GPL-3.0-or-later

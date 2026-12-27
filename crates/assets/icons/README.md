@@ -1,5 +1,11 @@
 # Icon bundle
 
+[Conchy Shell](../../../README.md) · [Icon component](../../ui/src/components/icon.rs) · [Asset tests](../../ui/tests/icon_assets.rs)
+
+| Files | Images | Capture | Settings |
+| --- | --- | --- | --- |
+| [`folder_open`](folder_open.svg) | [`image`](image.svg) | [`camera`](camera.svg) | [`settings`](settings.svg) |
+
 Every SVG here comes from [Lucide](https://lucide.dev), fetched from
 `lucide-icons/lucide@main`. They are unmodified upstream files: 24x24,
 `stroke-width="2"`, `stroke="currentColor"` so `Icon` can tint them from

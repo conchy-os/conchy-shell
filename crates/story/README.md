@@ -1,12 +1,11 @@
-# story
+# Conchy UI gallery
 
-Two views of the same component set. Neither is the shell — both are plain
-windows, which is the point: the shell itself is a Wayland layer-shell client
-spread across a bar, a dock and a handful of transient popups, so "does this
-widget look right under this palette" is nearly impossible to answer in situ.
+[Conchy Shell](../../README.md) · [Gallery](src/story.rs) · [Showcase](src/showcase.rs)
+
+Open a regular GPUI window to check the desktop components without starting a shell daemon. Run either command from the workspace root.
 
 ```sh
-cargo run -p story                 # gallery: one component per page
+cargo run -p story --bin story     # gallery: one component per page
 cargo run -p story --bin showcase  # showcase: everything on one page
 ```
 
