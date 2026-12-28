@@ -16,13 +16,13 @@ bar {
     widget_background false
     widget_border false
     widget_stretch false
-    start "LauncherBtn" "Workspaces"
-    (list)center "ActiveWindow"
-    end "SysInfo" "Clock" "Notifications" "Systray" "KeyboardLayout" "Settings"
+    start "LauncherBtn" "Workspaces" "Spacer" "ActiveWindow"
+    (list)center "Clock"
+    end "SysInfo" "Notifications" "Systray" "KeyboardLayout" "Settings"
     modules {
         clock {
-            format_horizontal "%H:%M"
-            format_vertical "%H\n%M\n%S"
+            format_horizontal "%a, %d %b  %H:%M"
+            format_vertical "%H\n%M\n%d/%m"
         }
         battery {
             show_icon true
@@ -45,14 +45,22 @@ bar {
         active_window {
             max_length 64
             show_app_icon true
-            idle_format_horizontal "%a, %d %b %Y"
-            idle_format_vertical "%d\n%m"
+            idle_format_horizontal ""
+            idle_format_vertical ""
         }
         keyboard_layout {
             show_flag false
         }
         launcher_btn {}
         settings {}
+        spacer {
+            size 8.0
+        }
+        separator {
+            style "line"
+            margin 4.0
+            thickness 1.0
+        }
     }
 }
 launcher {

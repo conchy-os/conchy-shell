@@ -22,9 +22,9 @@ use crate::bar::config::{BarConfig, BarFloatingConfig, BarPosition, BarSegmentsC
 use crate::bar::look::Look;
 use crate::bar::modules::{
     self as bar_widgets, ActiveWindowConfig, BarWidgetMeta, BatteryConfig, ClockConfig,
-    KeyboardLayoutConfig, MprisConfig as BarMprisConfig, SysInfoConfig as BarSysInfoConfig,
-    TrayConfig, UpdatesConfig as BarUpdatesConfig, VpnxConfig as BarVpnxConfig,
-    WorkspacesConfig as BarWorkspacesConfig,
+    KeyboardLayoutConfig, MprisConfig as BarMprisConfig, SeparatorConfig, SeparatorStyle,
+    SpacerConfig, SysInfoConfig as BarSysInfoConfig, TrayConfig, UpdatesConfig as BarUpdatesConfig,
+    VpnxConfig as BarVpnxConfig, WorkspacesConfig as BarWorkspacesConfig,
 };
 use crate::config::{Config, FrameConfig};
 use crate::control_center::ControlCenterConfig;
@@ -207,19 +207,20 @@ impl Editable for BarConfig {
         vec![
             Group::new("Look", vec![bar_look_field()]),
             Group::new(
-                "Widgets",
+                crate::language::text("Widgets"),
                 vec![
-                    Field::custom("start", "Layout", LayoutPage::open)
+                    Field::custom("start", crate::language::text("Layout"), LayoutPage::open)
                         .describe("Which widgets sit in each slot, and their order"),
                     Field::nested(
                         "modules",
-                        "Widget settings",
+                        crate::language::text("Widget settings"),
                         |c: &Self| &c.modules,
                         |c: &mut Self| &mut c.modules,
                     )
                     .describe("Options of each bar widget"),
                 ],
-            ),
+            )
+            .preview(super::layout_page::layout_editor),
             Group::new(
                 "Placement",
                 vec![
@@ -452,6 +453,18 @@ fn widget_field(widget: &BarWidgetMeta) -> Option<Field<crate::bar::config::Modu
             |m: &mut M| &mut m.updates,
         ),
         "Vpnx" => Field::nested("vpnx", label, |m: &M| &m.vpnx, |m: &mut M| &mut m.vpnx),
+        "Spacer" => Field::nested(
+            "spacer",
+            label,
+            |m: &M| &m.spacer,
+            |m: &mut M| &mut m.spacer,
+        ),
+        "Separator" => Field::nested(
+            "separator",
+            label,
+            |m: &M| &m.separator,
+            |m: &mut M| &mut m.separator,
+        ),
         _ => return None,
     };
     Some(field.icon(widget.icon).describe(widget.description))
@@ -627,6 +640,56 @@ impl Editable for BarVpnxConfig {
                 lens!(click_toggles),
             )
             .describe("Left-click toggles VPN instead of opening Control Center (right-click always toggles)"),
+        ]
+    }
+}
+
+impl Editable for SpacerConfig {
+    fn title() -> &'static str {
+        crate::language::text("Spacer")
+    }
+
+    fn fields() -> Vec<Field<Self>> {
+        vec![
+            Field::number("size", crate::language::text("Size"), lens!(size as f64))
+                .range(2.0, 64.0)
+                .step(2.0)
+                .unit("px")
+                .describe("Default gap width for Spacer items"),
+        ]
+    }
+}
+
+impl Editable for SeparatorConfig {
+    fn title() -> &'static str {
+        crate::language::text("Separator")
+    }
+
+    fn fields() -> Vec<Field<Self>> {
+        vec![
+            Field::choice(
+                "style",
+                crate::language::text("Style"),
+                lens!(style),
+                &SeparatorStyle::ALL,
+                SeparatorStyle::label,
+            ),
+            Field::number(
+                "margin",
+                crate::language::text("Margin"),
+                lens!(margin as f64),
+            )
+            .range(0.0, 32.0)
+            .unit("px")
+            .describe("Padding on each side of the divider"),
+            Field::number(
+                "thickness",
+                crate::language::text("Thickness"),
+                lens!(thickness as f64),
+            )
+            .range(1.0, 4.0)
+            .unit("px")
+            .describe("Line thickness or base dot size"),
         ]
     }
 }
@@ -1490,6 +1553,8 @@ mod tests {
         keys_resolve::<KeyboardLayoutConfig>();
         keys_resolve::<BarUpdatesConfig>();
         keys_resolve::<BarVpnxConfig>();
+        keys_resolve::<SpacerConfig>();
+        keys_resolve::<SeparatorConfig>();
         keys_resolve::<LauncherConfig>();
         keys_resolve::<LauncherModulesConfig>();
         keys_resolve::<ShellConfig>();

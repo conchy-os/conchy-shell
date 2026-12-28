@@ -5,10 +5,13 @@ mod active_window;
 mod battery;
 mod clock;
 pub(crate) mod ctx;
+mod expand;
 mod keyboard_layout;
 mod launcher_btn;
 pub mod mpris;
+mod separator;
 pub mod settings;
+mod spacer;
 pub(crate) mod style;
 pub mod sysinfo;
 mod tray;
@@ -24,7 +27,12 @@ pub(crate) use ctx::BarCtx;
 pub use keyboard_layout::KeyboardLayoutConfig;
 pub use launcher_btn::LauncherBtnConfig;
 pub use mpris::MprisConfig;
+pub use separator::{SeparatorConfig, SeparatorStyle};
 pub use settings::SettingsConfig;
+pub use spacer::SpacerConfig;
+pub(crate) use spacer::{
+    format_name as format_spacer_name, is_spacer_name, parse_size as parse_spacer_size,
+};
 pub use sysinfo::SysInfoConfig;
 pub use tray::TrayConfig;
 pub use updates::UpdatesConfig;
@@ -36,7 +44,7 @@ pub use workspaces::WorkspacesConfig;
 use gpui::App;
 
 /// Every widget the config can name, in the order the editor lists them.
-pub static REGISTRY: [BarWidgetDescriptor; 13] = [
+pub static REGISTRY: [BarWidgetDescriptor; 16] = [
     launcher_btn::descriptor(),
     workspaces::descriptor(),
     sysinfo::descriptor(),
@@ -50,11 +58,20 @@ pub static REGISTRY: [BarWidgetDescriptor; 13] = [
     tray::descriptor(),
     keyboard_layout::descriptor(),
     settings::descriptor(),
+    spacer::descriptor(),
+    separator::descriptor(),
+    expand::descriptor(),
 ];
 
-/// The descriptor a config name refers to, aliases included.
+/// The descriptor a config name refers to, aliases and parameterized spacers included.
 pub fn find(name: &str) -> Option<&'static BarWidgetDescriptor> {
-    REGISTRY.iter().find(|widget| widget.meta.matches(name))
+    if let Some(widget) = REGISTRY.iter().find(|widget| widget.meta.matches(name)) {
+        return Some(widget);
+    }
+    if spacer::parse_size(name).is_some() {
+        return REGISTRY.iter().find(|widget| widget.meta.name == "Spacer");
+    }
+    None
 }
 
 /// What the editor offers: every widget's meta, in display order.
@@ -67,7 +84,7 @@ pub(crate) fn build_many(names: &[String], ctx: &BarCtx, cx: &mut App) -> Vec<Wi
     names
         .iter()
         .filter_map(|name| match find(name) {
-            Some(widget) => Some(widget.build(ctx.clone(), cx)),
+            Some(widget) => Some(widget.build(name, ctx.clone(), cx)),
             None => {
                 tracing::warn!("Unknown widget: {name}");
                 None
@@ -91,10 +108,16 @@ mod tests {
             ("Notification", "Notifications"),
             ("Info", "Settings"),
             ("ControlCenter", "Settings"),
+            ("Gap", "Spacer"),
+            ("Spacer:16", "Spacer"),
+            ("Divider", "Separator"),
+            ("ExpandingSpacer", "Expand"),
+            ("FlexSpacer", "Expand"),
         ] {
             assert_eq!(find(alias).map(|w| w.meta.name), Some(name), "{alias}");
         }
         assert!(find("Nope").is_none());
+        assert!(find("Spacer:abc").is_none());
     }
 
     #[test]

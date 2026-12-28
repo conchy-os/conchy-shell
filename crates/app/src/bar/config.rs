@@ -4,8 +4,8 @@ use ui::Radius;
 
 use super::modules::{
     ActiveWindowConfig, BatteryConfig, ClockConfig, KeyboardLayoutConfig, LauncherBtnConfig,
-    MprisConfig, SettingsConfig, SysInfoConfig, TrayConfig, UpdatesConfig, VpnxConfig,
-    WorkspacesConfig,
+    MprisConfig, SeparatorConfig, SettingsConfig, SpacerConfig, SysInfoConfig, TrayConfig,
+    UpdatesConfig, VpnxConfig, WorkspacesConfig,
 };
 
 /// Bar screen position.
@@ -287,6 +287,8 @@ pub struct ModulesConfig {
     pub settings: SettingsConfig,
     pub updates: UpdatesConfig,
     pub vpnx: VpnxConfig,
+    pub spacer: SpacerConfig,
+    pub separator: SeparatorConfig,
 }
 
 impl Default for BarConfig {
@@ -305,10 +307,15 @@ impl Default for BarConfig {
             widget_border: true,
             widget_stretch: false,
             monitors: None,
-            start: vec!["LauncherBtn".into(), "Workspaces".into(), "SysInfo".into()],
-            center: vec!["ActiveWindow".into()],
+            start: vec![
+                "LauncherBtn".into(),
+                "Workspaces".into(),
+                "Spacer".into(),
+                "ActiveWindow".into(),
+            ],
+            center: vec!["Clock".into()],
             end: vec![
-                "Clock".into(),
+                "SysInfo".into(),
                 "Mpris".into(),
                 "Vpnx".into(),
                 "Updates".into(),

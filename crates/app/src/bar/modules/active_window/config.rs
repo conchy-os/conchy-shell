@@ -19,8 +19,8 @@ impl Default for ActiveWindowConfig {
         Self {
             max_length: 64,
             show_app_icon: true,
-            idle_format_horizontal: "%a, %d %b %Y".into(),
-            idle_format_vertical: "%d\n%m".into(),
+            idle_format_horizontal: String::new(),
+            idle_format_vertical: String::new(),
         }
     }
 }

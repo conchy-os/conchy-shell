@@ -12,7 +12,7 @@ use ui::ActiveTheme;
 use ui::patterns::{BarSegment, BarShape, BarSurface};
 
 use super::config::{BarItem, BarPosition, BarStyle};
-use super::modules::{self, BarCtx, Widget};
+use super::modules::{self, BarCtx, BarWidgetShell, Widget};
 use crate::config::{ActiveConfig, ConfigSignals};
 use crate::state::watch;
 
@@ -58,17 +58,62 @@ impl Section {
     }
 
     /// One segment per entry, in every style; the style only decides what
-    /// the segment paints.
+    /// the segment paints. Layout items (`Spacer`, `Separator`, `Expand`)
+    /// render bare so they never acquire pill chrome or padding.
     fn render(&self, ctx: &BarCtx, cx: &App) -> Vec<AnyElement> {
         let segment = ctx.segment;
         self.groups
             .iter()
             .filter_map(|group| {
-                let mut widgets = group
+                let visible: Vec<&Widget> = group
                     .iter()
                     .filter(|widget| widget.is_visible(cx))
-                    .peekable();
-                widgets.peek()?;
+                    .collect();
+                if visible.is_empty() {
+                    return None;
+                }
+                if visible.len() == 1 && visible[0].shell(cx) == BarWidgetShell::Expand {
+                    let spacer = gpui::div().flex_1().child(visible[0].render());
+                    return Some(
+                        if ctx.vertical {
+                            spacer.min_h(px(0.)).w_full()
+                        } else {
+                            spacer.min_w(px(0.)).h_full()
+                        }
+                        .into_any_element(),
+                    );
+                }
+                if visible
+                    .iter()
+                    .all(|w| matches!(w.shell(cx), BarWidgetShell::Bare | BarWidgetShell::Expand))
+                {
+                    let has_expand = visible
+                        .iter()
+                        .any(|w| w.shell(cx) == BarWidgetShell::Expand);
+                    if has_expand {
+                        let container = gpui::div()
+                            .flex()
+                            .flex_1()
+                            .items_center()
+                            .justify_center()
+                            .children(visible.into_iter().map(Widget::render));
+                        return Some(
+                            if ctx.vertical {
+                                container.flex_col().min_h(px(0.)).w_full()
+                            } else {
+                                container.min_w(px(0.)).h_full()
+                            }
+                            .into_any_element(),
+                        );
+                    }
+                    return Some(
+                        BarSegment::new(ctx.vertical)
+                            .thickness(Some(segment.thickness))
+                            .children(visible.into_iter().map(Widget::render))
+                            .into_any_element(),
+                    );
+                }
+                let shrinkable = visible.iter().any(|w| w.is_shrinkable(cx));
                 Some(
                     BarSegment::new(ctx.vertical)
                         .fill(segment.fill)
@@ -76,7 +121,8 @@ impl Section {
                         .radius(segment.radius)
                         .thickness(Some(segment.thickness))
                         .padding(segment.padding)
-                        .children(widgets.map(Widget::render))
+                        .shrinkable(shrinkable)
+                        .children(visible.into_iter().map(Widget::render))
                         .into_any_element(),
                 )
             })

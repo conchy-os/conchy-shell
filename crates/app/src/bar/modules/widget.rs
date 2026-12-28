@@ -21,6 +21,20 @@ pub(crate) enum BarWidgetShell {
     Standard,
     /// Several items side by side (workspaces, tray).
     Group,
+    /// No chip chrome and no standalone bubble fill/border/padding (spacers,
+    /// separators).
+    Bare,
+    /// Flexible empty gap that expands along the bar's main axis.
+    Expand,
+}
+
+/// Visual chrome flags reported by a widget to its host and bar section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WidgetChrome {
+    pub shell: BarWidgetShell,
+    pub interactive: bool,
+    pub visible: bool,
+    pub shrinkable: bool,
 }
 
 /// What a bar widget renders. `Self` is an entity, so handlers come from
@@ -52,6 +66,12 @@ pub(crate) trait BarWidget: Sized + 'static {
     fn is_visible(&self, _cx: &App) -> bool {
         true
     }
+
+    /// Whether the widget may shrink below its natural width on a horizontal
+    /// bar (for example, truncatable window titles).
+    fn is_shrinkable(&self) -> bool {
+        false
+    }
 }
 
 /// What the config calls a widget, and how the editor shows it.
@@ -72,23 +92,46 @@ impl BarWidgetMeta {
     }
 }
 
+enum WidgetBuilder {
+    Plain(fn(&mut App) -> Box<dyn DynWidget>),
+    Named(fn(&str, &mut App) -> Box<dyn DynWidget>),
+}
+
 /// A widget the bar can build by name.
 pub struct BarWidgetDescriptor {
     pub meta: BarWidgetMeta,
-    build: fn(&mut App) -> Box<dyn DynWidget>,
+    build: WidgetBuilder,
 }
 
 impl BarWidgetDescriptor {
-    /// `build` is the widget's `new`, wrapped: `|cx| Box::new(cx.new(Clock::new))`.
+    /// `build` is the widget's `new`, wrapped: `|cx| boxed(cx, Clock::new)`.
     pub(crate) const fn new(
         meta: BarWidgetMeta,
         build: fn(&mut App) -> Box<dyn DynWidget>,
     ) -> Self {
-        Self { meta, build }
+        Self {
+            meta,
+            build: WidgetBuilder::Plain(build),
+        }
     }
 
-    pub(crate) fn build(&'static self, ctx: BarCtx, cx: &mut App) -> Widget {
-        let widget = (self.build)(cx);
+    /// Variant of [`new`](Self::new) that passes the raw config entry name
+    /// (for parameterized widgets such as `Spacer:16`).
+    pub(crate) const fn new_named(
+        meta: BarWidgetMeta,
+        build: fn(&str, &mut App) -> Box<dyn DynWidget>,
+    ) -> Self {
+        Self {
+            meta,
+            build: WidgetBuilder::Named(build),
+        }
+    }
+
+    pub(crate) fn build(&'static self, name: &str, ctx: BarCtx, cx: &mut App) -> Widget {
+        let widget = match self.build {
+            WidgetBuilder::Plain(build) => build(cx),
+            WidgetBuilder::Named(build) => build(name, cx),
+        };
         let host = cx.new(|cx| {
             widget.observe(cx);
             WidgetHost { widget, ctx }
@@ -108,7 +151,7 @@ pub(crate) fn boxed<W: BarWidget>(
 /// A widget entity with its type erased, so one host type serves them all.
 pub(crate) trait DynWidget {
     fn render(&self, ctx: &BarCtx, window: &mut Window, cx: &mut App) -> AnyElement;
-    fn chrome(&self, cx: &App) -> (BarWidgetShell, bool, bool);
+    fn chrome(&self, cx: &App) -> WidgetChrome;
     /// Re-render the host when the widget notifies; the widget is not a view.
     fn observe(&self, cx: &mut Context<WidgetHost>);
 }
@@ -124,13 +167,14 @@ impl<W: BarWidget> DynWidget for Entity<W> {
         })
     }
 
-    fn chrome(&self, cx: &App) -> (BarWidgetShell, bool, bool) {
+    fn chrome(&self, cx: &App) -> WidgetChrome {
         let widget = self.read(cx);
-        (
-            widget.shell(),
-            widget.is_interactive(),
-            widget.is_visible(cx),
-        )
+        WidgetChrome {
+            shell: widget.shell(),
+            interactive: widget.is_interactive(),
+            visible: widget.is_visible(cx),
+            shrinkable: widget.is_shrinkable(),
+        }
     }
 
     fn observe(&self, cx: &mut Context<WidgetHost>) {
@@ -156,21 +200,25 @@ impl WidgetHost {
 impl gpui::Render for WidgetHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ctx = self.ctx.clone();
-        let (shell, interactive, visible) = self.widget.chrome(cx);
-        if !visible {
+        let chrome = self.widget.chrome(cx);
+        if !chrome.visible {
             return Empty.into_any_element();
         }
         let content = self.widget.render(&ctx, window, cx);
+        if matches!(chrome.shell, BarWidgetShell::Bare | BarWidgetShell::Expand) {
+            return content;
+        }
         BarChip::new(content)
             .vertical(ctx.vertical)
-            .geometry(if shell == BarWidgetShell::Group {
+            .geometry(if chrome.shell == BarWidgetShell::Group {
                 ctx.chip.group
             } else {
                 ctx.chip.single
             })
             .background(ctx.chip.background)
             .border(ctx.chip.border)
-            .hover(interactive.then_some(ctx.chip.hover))
+            .hover(chrome.interactive.then_some(ctx.chip.hover))
+            .shrinkable(chrome.shrinkable)
             .into_any_element()
     }
 }
@@ -186,7 +234,15 @@ impl Widget {
     }
 
     pub fn is_visible(&self, cx: &App) -> bool {
-        self.host.read(cx).widget.chrome(cx).2
+        self.host.read(cx).widget.chrome(cx).visible
+    }
+
+    pub(crate) fn shell(&self, cx: &App) -> BarWidgetShell {
+        self.host.read(cx).widget.chrome(cx).shell
+    }
+
+    pub fn is_shrinkable(&self, cx: &App) -> bool {
+        self.host.read(cx).widget.chrome(cx).shrinkable
     }
 
     /// An empty widget can disappear entirely, including the segment that
@@ -194,7 +250,7 @@ impl Widget {
     pub fn observe_visibility<T: 'static>(&self, cx: &mut Context<T>) -> Subscription {
         let mut visible = self.is_visible(cx);
         cx.observe(&self.host, move |_, host, cx| {
-            let current = host.read(cx).widget.chrome(cx).2;
+            let current = host.read(cx).widget.chrome(cx).visible;
             if visible != current {
                 visible = current;
                 cx.notify();

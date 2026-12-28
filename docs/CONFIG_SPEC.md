@@ -44,11 +44,13 @@ watch_config true
 bar {                                  // a section is a node with a block
     position "top"                     // a value is one argument
     size 32.0                          // 32.0 is a float, 32 an integer
-    start "LauncherBtn" "Workspaces"   // two or more arguments make a list
-    (list)center "ActiveWindow"        // a list of one (or none: `(list)center`)
+    start "LauncherBtn" "Workspaces" "Spacer" "ActiveWindow"   // two or more arguments make a list
+    (list)center "Clock"               // a list of one (or none: `(list)center`)
     modules {
-        clock format_horizontal="%H:%M"    // properties are a one-line section
+        clock format_horizontal="%a, %d %b  %H:%M"    // properties are a one-line section
         tray                               // a bare node is a section at its defaults
+        spacer size=8.0                    // or use "Spacer:16" in a slot for a custom gap
+        separator style="line" margin=4.0 thickness=1.0
     }
 }
 

@@ -169,48 +169,88 @@ impl RenderOnce for BarSurface {
         };
 
         let gap = self.segment_gap;
-        root.child(section(vertical, Align::Start, gap, self.start))
-            .child(section(vertical, Align::Center, gap, self.center))
-            .child(section(vertical, Align::End, gap, self.end))
+        let has_start = !self.start.is_empty();
+        let has_center = !self.center.is_empty();
+        let has_end = !self.end.is_empty();
+
+        if vertical {
+            if has_center {
+                root.child(section_vertical(Align::Start, gap, self.start, false))
+                    .child(section_vertical(Align::Center, gap, self.center, true))
+                    .child(section_vertical(Align::End, gap, self.end, false))
+            } else if has_start && has_end {
+                root.justify_between()
+                    .child(section_vertical(Align::Start, gap, self.start, false))
+                    .child(section_vertical(Align::End, gap, self.end, false))
+            } else if has_start {
+                root.child(section_vertical(Align::Start, gap, self.start, true))
+            } else if has_end {
+                root.child(section_vertical(Align::End, gap, self.end, true))
+            } else {
+                root
+            }
+        } else if has_center {
+            root.child(section_horizontal(Align::Start, gap, self.start, true))
+                .child(section_horizontal(Align::Center, gap, self.center, false))
+                .child(section_horizontal(Align::End, gap, self.end, true))
+        } else if has_start && has_end {
+            root.justify_between()
+                .child(section_horizontal(Align::Start, gap, self.start, true))
+                .child(section_horizontal(Align::End, gap, self.end, false))
+        } else if has_start {
+            root.child(section_horizontal(Align::Start, gap, self.start, true))
+        } else if has_end {
+            root.child(section_horizontal(Align::End, gap, self.end, true))
+        } else {
+            root
+        }
     }
 }
 
-fn section(
-    vertical: bool,
+fn section_vertical(
     align: Align,
     gap: Pixels,
     segments: Vec<AnyElement>,
+    grow: bool,
 ) -> impl IntoElement {
-    if vertical {
-        // A vertical bar sizes to its widgets, so only the centre section
-        // claims the leftover space; start and end stay at their content
-        // height and hug their ends.
-        div()
-            .flex()
-            .w_full()
-            .flex_col()
-            .items_center()
-            .gap(gap)
-            .map(|el| match align {
-                Align::Start => el.justify_start(),
-                Align::Center => el.flex_1().justify_center(),
-                Align::End => el.justify_end(),
-            })
-            .children(segments)
-    } else {
-        div()
-            .flex()
-            .h_full()
-            .items_center()
-            .flex_1()
-            .gap(gap)
-            .map(|el| match align {
-                Align::Start => el.justify_start(),
-                Align::Center => el.justify_center().overflow_hidden(),
-                Align::End => el.justify_end(),
-            })
-            .children(segments)
-    }
+    // A vertical bar sizes to its widgets, so only a growing section claims
+    // the leftover space; the others stay at their content height and hug
+    // their ends.
+    div()
+        .flex()
+        .w_full()
+        .flex_col()
+        .items_center()
+        .gap(gap)
+        .when(grow, |el| el.flex_1().min_h(px(0.)))
+        .map(|el| match align {
+            Align::Start => el.justify_start(),
+            Align::Center => el.justify_center(),
+            Align::End => el.justify_end(),
+        })
+        .children(segments)
+}
+
+fn section_horizontal(
+    align: Align,
+    gap: Pixels,
+    segments: Vec<AnyElement>,
+    grow: bool,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .h_full()
+        .items_center()
+        .min_w(px(0.))
+        .overflow_hidden()
+        .gap(gap)
+        .map(|el| if grow { el.flex_1() } else { el.flex_shrink(1.0) })
+        .map(|el| match align {
+            Align::Start => el.justify_start(),
+            Align::Center => el.justify_center(),
+            Align::End => el.justify_end(),
+        })
+        .children(segments)
 }
 
 /// One entry of a bar section: the box one or more widgets share. With no
@@ -227,6 +267,7 @@ pub struct BarSegment {
     radius: Pixels,
     thickness: Option<Pixels>,
     padding: Pixels,
+    shrinkable: bool,
     children: Vec<AnyElement>,
 }
 
@@ -239,6 +280,7 @@ impl BarSegment {
             radius: px(0.),
             thickness: None,
             padding: px(0.),
+            shrinkable: false,
             children: Vec::new(),
         }
     }
@@ -269,6 +311,13 @@ impl BarSegment {
         self.padding = padding;
         self
     }
+
+    /// Allow the segment to shrink below its content width when horizontal
+    /// space is tight (used for truncatable widgets like the active window title).
+    pub fn shrinkable(mut self, shrinkable: bool) -> Self {
+        self.shrinkable = shrinkable;
+        self
+    }
 }
 
 impl ParentElement for BarSegment {
@@ -292,10 +341,18 @@ impl RenderOnce for BarSegment {
                             None => el.w_full(),
                         })
                 } else {
-                    el.px(self.padding).map(|el| match self.thickness {
-                        Some(thickness) => el.h(thickness),
-                        None => el.h_full(),
-                    })
+                    el.px(self.padding)
+                        .map(|el| {
+                            if self.shrinkable {
+                                el.min_w(px(0.)).flex_shrink(1.0).overflow_hidden()
+                            } else {
+                                el.flex_none()
+                            }
+                        })
+                        .map(|el| match self.thickness {
+                            Some(thickness) => el.h(thickness),
+                            None => el.h_full(),
+                        })
                 }
             })
             .rounded(self.radius)
@@ -431,6 +488,7 @@ pub struct BarChip {
     background: Hsla,
     border: Option<Hsla>,
     hover: Option<Hsla>,
+    shrinkable: bool,
 }
 
 impl BarChip {
@@ -443,6 +501,7 @@ impl BarChip {
             background: gpui::transparent_black(),
             border: None,
             hover: None,
+            shrinkable: false,
         }
     }
 
@@ -479,12 +538,19 @@ impl BarChip {
         self.hover = hover;
         self
     }
+
+    /// Allow the chip to shrink below its content width on a horizontal bar.
+    pub fn shrinkable(mut self, shrinkable: bool) -> Self {
+        self.shrinkable = shrinkable;
+        self
+    }
 }
 
 impl RenderOnce for BarChip {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let vertical = self.vertical;
         let hover = self.hover;
+        let shrinkable = self.shrinkable;
         let geometry = self
             .geometry
             .unwrap_or_else(|| ChipGeometry::standard(vertical, self.grouped));
@@ -503,6 +569,7 @@ impl RenderOnce for BarChip {
                         .items_center()
                         .px(geometry.padding_main)
                         .py(geometry.padding_cross)
+                        .when(shrinkable, |el| el.min_w(px(0.)).overflow_hidden())
                 }
             })
             .when_some(geometry.thickness, |el, thickness| {
@@ -529,8 +596,20 @@ impl RenderOnce for BarChip {
                 .justify_center()
                 .py(geometry.margin)
                 .child(chip)
+        } else if shrinkable {
+            div()
+                .min_w(px(0.))
+                .flex_shrink(1.0)
+                .overflow_hidden()
+                .mx(geometry.margin)
+                .my(geometry.margin)
+                .child(chip)
         } else {
-            div().mx(geometry.margin).my(geometry.margin).child(chip)
+            div()
+                .flex_none()
+                .mx(geometry.margin)
+                .my(geometry.margin)
+                .child(chip)
         }
     }
 }

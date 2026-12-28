@@ -4,7 +4,7 @@ mod config;
 pub use config::ActiveWindowConfig;
 
 use chrono::Local;
-use gpui::{AnyElement, Context, Window, prelude::*};
+use gpui::{AnyElement, App, Context, Window, prelude::*, px};
 use services::CompositorState;
 use std::time::Duration;
 use ui::{IconName, LabelCommon};
@@ -263,6 +263,23 @@ impl ActiveWindow {
 }
 
 impl BarWidget for ActiveWindow {
+    fn is_visible(&self, cx: &App) -> bool {
+        if self.has_window_content() {
+            return true;
+        }
+        let bar = &cx.config().bar;
+        let idle = if bar.is_vertical() {
+            &bar.modules.active_window.idle_format_vertical
+        } else {
+            &bar.modules.active_window.idle_format_horizontal
+        };
+        !idle.trim().is_empty()
+    }
+
+    fn is_shrinkable(&self) -> bool {
+        true
+    }
+
     fn render_vertical(
         &mut self,
         ctx: &BarCtx,
@@ -310,7 +327,7 @@ impl BarWidget for ActiveWindow {
             .join(" ");
             return style::stack(ctx)
                 .id("active-window")
-                .justify_center()
+                .justify_start()
                 .child(style::label(ctx, date))
                 .into_any_element();
         }
@@ -320,8 +337,9 @@ impl BarWidget for ActiveWindow {
 
         style::stack(ctx)
             .id("active-window")
-            .justify_center()
+            .justify_start()
             .gap(ctx.metrics.gap)
+            .min_w(px(0.))
             .max_w(ctx.metrics.title_width)
             .overflow_hidden()
             .children(icon.map(|icon| style::icon(ctx, icon)))
