@@ -109,8 +109,8 @@ pub use tray::{
 };
 pub use updates::{PackageUpdate, UpdatesData, UpdatesSubscriber};
 pub use upower::{
-    BatteryData, BatteryLevel, BatteryState, ChargeLimit, PowerProfile, UPowerCommand, UPowerData,
-    UPowerSubscriber, WarningLevel,
+    BatteryData, BatteryLevel, BatteryState, BatteryTechnology, ChargeLimit, PowerProfile,
+    UPowerCommand, UPowerData, UPowerSubscriber, WarningLevel,
 };
 pub use vpnx::{
     DpiStrategyInfo, OverlayInfo, ProxyGroup, SubscriptionInfo, VpnxActiveTarget, VpnxCommand,

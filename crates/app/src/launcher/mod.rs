@@ -622,8 +622,9 @@ impl Launcher {
                 }
             }
             NavKey::Left | NavKey::Right | NavKey::Up | NavKey::Down if self.power_overview() => {
+                let top = self.entries.partition_point(|entry| entry.section == 0);
                 let split = self.entries.partition_point(|entry| entry.section < 2);
-                self.selected = power_neighbor(self.selected, split, count, key);
+                self.selected = power_neighbor(self.selected, top, split, count, key);
             }
             NavKey::Left if grid => self.selected = self.selected.saturating_sub(1),
             NavKey::Right if grid => {
@@ -1119,14 +1120,24 @@ impl Launcher {
                 row::empty_view(empty)
             }
             Body::Collection(collection) if self.power_overview() => {
-                // The first item spans both columns. The optional profile and
-                // charge sections share the space below, including on AC-only PCs.
-                let modes = div()
-                    .w_full()
-                    .h(px(56.))
-                    .flex_none()
-                    .px(px(5.))
-                    .child(self.render_row(self.entry_rows[0], window, cx));
+                // Section 0 items (optional battery health row + modes row) span both columns.
+                // The optional profile and charge sections share the space below.
+                let top: Vec<_> = self
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| {
+                        matches!(row, Row::Items(range) if self.entries[range.start].section == 0)
+                    })
+                    .map(|(ix, _)| {
+                        div()
+                            .w_full()
+                            .h(px(56.))
+                            .flex_none()
+                            .px(px(5.))
+                            .child(self.render_row(ix, window, cx))
+                    })
+                    .collect();
                 let mut columns = div().flex().w_full().gap(px(12.));
                 for (index, section) in collection.sections.iter().enumerate().skip(1) {
                     let mut rows = Vec::new();
@@ -1185,7 +1196,7 @@ impl Launcher {
                     .px(px(10.))
                     .py(px(8.))
                     .gap(px(6.))
-                    .child(modes)
+                    .children(top)
                     .child(columns);
                 scroll(overview.into_any_element(), &self.body_scroll)
             }
@@ -1458,6 +1469,15 @@ impl Launcher {
             let h = (154. + rows as f32 * (w / columns as f32 / aspect_ratio + 28.)).min(780.);
             return Size::new(px(w), px(cfg.height.unwrap_or(h)));
         }
+        if self.metas[self.route.module].id == "power"
+            && crate::state::AppState::upower(cx)
+                .get()
+                .battery
+                .as_ref()
+                .is_some_and(services::BatteryData::is_laptop_battery)
+        {
+            return Size::new(px(632.), px(550.));
+        }
         launcher_target_size(&self.route, &self.metas, config)
     }
 }
@@ -1516,53 +1536,93 @@ enum NavKey {
     Enter,
 }
 
-/// Entry zero is the full-width modes button. The first column occupies
-/// 1..split and the second split..count. Either column may be absent.
-fn power_neighbor(current: usize, split: usize, count: usize, key: NavKey) -> usize {
-    if count <= 1 {
+/// Entries `0..top` are full-width overview rows (optional battery health + modes).
+/// The first column occupies `top..split` and the second `split..count`.
+/// Either column may be absent.
+fn power_neighbor(current: usize, top: usize, split: usize, count: usize, key: NavKey) -> usize {
+    if count == 0 {
         return 0;
     }
-    if current == 0 {
+    if top >= count {
         return match key {
-            NavKey::Down => 1,
-            NavKey::Up => split.saturating_sub(1).max(1),
+            NavKey::Down => (current + 1) % count,
+            NavKey::Up => (current + count - 1) % count,
+            _ => current.min(count - 1),
+        };
+    }
+    if current < top {
+        return match key {
+            NavKey::Down => current + 1,
+            NavKey::Up if current > 0 => current - 1,
+            NavKey::Up => {
+                if split > top {
+                    split - 1
+                } else {
+                    count - 1
+                }
+            }
             NavKey::Right if split < count => split,
-            _ => 0,
+            _ => current,
         };
     }
     let (start, end) = if current < split {
-        (1, split)
+        (top, split)
     } else {
         (split, count)
     };
+    let last_top = top.saturating_sub(1);
     match key {
         NavKey::Down if current + 1 == end => 0,
         NavKey::Down => current + 1,
-        NavKey::Up if current == start => 0,
+        NavKey::Up if current == start => last_top,
         NavKey::Up => current - 1,
-        NavKey::Left if current >= split => (current - split + 1).min(split - 1),
-        NavKey::Right if current < split && split < count => (current - 1 + split).min(count - 1),
+        NavKey::Left if current >= split && top < split => (current - split + top).min(split - 1),
+        NavKey::Right if current < split && split < count => (current - top + split).min(count - 1),
         _ => current,
     }
 }
 
 #[test]
 fn power_overview_reaches_both_columns_from_modes() {
-    assert_eq!(power_neighbor(0, 5, 9, NavKey::Down), 1);
-    assert_eq!(power_neighbor(0, 5, 9, NavKey::Right), 5);
-    assert_eq!(power_neighbor(1, 5, 9, NavKey::Up), 0);
-    assert_eq!(power_neighbor(5, 5, 9, NavKey::Up), 0);
-    assert_eq!(power_neighbor(2, 5, 9, NavKey::Right), 6);
-    assert_eq!(power_neighbor(8, 4, 9, NavKey::Left), 3);
-    assert_eq!(power_neighbor(8, 5, 9, NavKey::Down), 0);
+    assert_eq!(power_neighbor(0, 1, 5, 9, NavKey::Down), 1);
+    assert_eq!(power_neighbor(0, 1, 5, 9, NavKey::Right), 5);
+    assert_eq!(power_neighbor(1, 1, 5, 9, NavKey::Up), 0);
+    assert_eq!(power_neighbor(5, 1, 5, 9, NavKey::Up), 0);
+    assert_eq!(power_neighbor(2, 1, 5, 9, NavKey::Right), 6);
+    assert_eq!(power_neighbor(8, 1, 4, 9, NavKey::Left), 3);
+    assert_eq!(power_neighbor(8, 1, 5, 9, NavKey::Down), 0);
 }
 
 #[test]
 fn power_overview_handles_missing_hardware() {
-    assert_eq!(power_neighbor(2, 3, 3, NavKey::Right), 2);
-    assert_eq!(power_neighbor(0, 3, 3, NavKey::Up), 2);
-    assert_eq!(power_neighbor(0, 1, 1, NavKey::Down), 0);
-    assert_eq!(power_neighbor(0, 0, 0, NavKey::Left), 0);
+    assert_eq!(power_neighbor(2, 1, 3, 3, NavKey::Right), 2);
+    assert_eq!(power_neighbor(0, 1, 3, 3, NavKey::Up), 2);
+    assert_eq!(power_neighbor(0, 1, 1, 1, NavKey::Down), 0);
+    assert_eq!(power_neighbor(0, 0, 0, 0, NavKey::Left), 0);
+}
+
+#[test]
+fn power_overview_navigates_with_battery_header() {
+    // top = 2 (0: battery, 1: modes), left col = 2..6, right col = 6..10
+    assert_eq!(power_neighbor(0, 2, 6, 10, NavKey::Down), 1);
+    assert_eq!(power_neighbor(1, 2, 6, 10, NavKey::Down), 2);
+    assert_eq!(power_neighbor(1, 2, 6, 10, NavKey::Up), 0);
+    assert_eq!(power_neighbor(0, 2, 6, 10, NavKey::Up), 5);
+    assert_eq!(power_neighbor(0, 2, 6, 10, NavKey::Right), 6);
+    assert_eq!(power_neighbor(2, 2, 6, 10, NavKey::Up), 1);
+    assert_eq!(power_neighbor(6, 2, 6, 10, NavKey::Up), 1);
+    assert_eq!(power_neighbor(3, 2, 6, 10, NavKey::Right), 7);
+    assert_eq!(power_neighbor(9, 2, 6, 10, NavKey::Left), 5);
+    assert_eq!(power_neighbor(9, 2, 6, 10, NavKey::Down), 0);
+
+    // One column only (no charge limit section)
+    assert_eq!(power_neighbor(0, 2, 6, 6, NavKey::Right), 0);
+    assert_eq!(power_neighbor(3, 2, 6, 6, NavKey::Right), 3);
+
+    // Top rows only (no profiles or charge limit)
+    assert_eq!(power_neighbor(0, 2, 2, 2, NavKey::Down), 1);
+    assert_eq!(power_neighbor(1, 2, 2, 2, NavKey::Down), 0);
+    assert_eq!(power_neighbor(0, 2, 2, 2, NavKey::Up), 1);
 }
 
 fn close(window: &mut Window, cx: &mut App) {

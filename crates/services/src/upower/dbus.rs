@@ -84,6 +84,61 @@ pub enum BatteryLevel {
     Full = 8,
 }
 
+/// Battery cell chemistry reported by UPower or sysfs.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
+pub enum BatteryTechnology {
+    #[default]
+    Unknown,
+    LithiumIon,
+    LithiumPolymer,
+    LithiumIronPhosphate,
+    LeadAcid,
+    NickelCadmium,
+    NickelMetalHydride,
+}
+
+impl From<u32> for BatteryTechnology {
+    fn from(value: u32) -> Self {
+        match value {
+            1 => Self::LithiumIon,
+            2 => Self::LithiumPolymer,
+            3 => Self::LithiumIronPhosphate,
+            4 => Self::LeadAcid,
+            5 => Self::NickelCadmium,
+            6 => Self::NickelMetalHydride,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl BatteryTechnology {
+    /// Parse a sysfs `technology` string case-insensitively.
+    pub fn from_sysfs(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "li-ion" => Self::LithiumIon,
+            "li-poly" | "li-polymer" => Self::LithiumPolymer,
+            "lifepo4" | "li-fepo4" => Self::LithiumIronPhosphate,
+            "lead-acid" => Self::LeadAcid,
+            "nicd" => Self::NickelCadmium,
+            "nimh" => Self::NickelMetalHydride,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// Display label for known battery chemistries.
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Unknown => None,
+            Self::LithiumIon => Some("Li-ion"),
+            Self::LithiumPolymer => Some("Li-poly"),
+            Self::LithiumIronPhosphate => Some("LiFePO4"),
+            Self::LeadAcid => Some("Lead-acid"),
+            Self::NickelCadmium => Some("NiCd"),
+            Self::NickelMetalHydride => Some("NiMH"),
+        }
+    }
+}
+
 /// UPower Device D-Bus proxy with all properties.
 #[proxy(
     interface = "org.freedesktop.UPower.Device",

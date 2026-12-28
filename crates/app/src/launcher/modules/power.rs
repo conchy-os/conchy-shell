@@ -1,3 +1,4 @@
+mod battery;
 mod modes;
 
 use crate::config::{ConfigSignals, State};
@@ -23,14 +24,16 @@ pub fn descriptor(config: &PowerConfig) -> ModuleDescriptor {
             name: "Power",
             icon: IconName::Power,
             description: tr(
-                "Power profiles and charge limit",
-                "Профили питания и лимит заряда",
+                "Power profiles, battery health and charge limit",
+                "Профили питания, батарея и лимит заряда",
             ),
             default: false,
             in_help: true,
         },
         |cx| {
-            watch(cx, AppState::upower(cx).subscribe(), |_, _, cx| cx.notify());
+            let upower = AppState::upower(cx);
+            upower.dispatch(UPowerCommand::Refresh);
+            watch(cx, upower.subscribe(), |_, _, cx| cx.notify());
             watch(
                 cx,
                 ConfigSignals::global(cx).auto_power_profile.signal(),
@@ -46,7 +49,12 @@ impl LauncherPage for Power {
         let service = AppState::upower(cx);
         let data = service.get();
         let current = data.power_profile;
-        let mut list = List::new().section(modes::entry());
+        let mut top = Section::untitled();
+        if let Some(bat) = data.battery.as_ref().filter(|b| b.is_laptop_battery()) {
+            top = top.item(battery::entry(bat, data.on_battery));
+        }
+        top = top.item(modes::entry_item());
+        let mut list = List::new().section(top);
         if data.power_profiles_available {
             let mut profiles =
                 Section::new(tr("Power profile", "Профиль питания")).subtitle(current.label());

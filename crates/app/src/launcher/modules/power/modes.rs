@@ -13,17 +13,15 @@ use crate::launcher::action::{Action, ActionPanel, Outcome};
 use crate::launcher::content::{Accessory, Content, EmptyView, Item, List, Section};
 use crate::launcher::page::LauncherPage;
 
-pub(super) fn entry() -> Section {
-    Section::untitled().item(
-        Item::new("session-modes", "Desktop Mode · Agent Mode")
-            .icon(IconName::ScreenShare)
-            .subtitle(tr(
-                "Lid behavior, agent selection and time limit",
-                "Поведение крышки, выбор агентов и таймер",
-            ))
-            .accessory(Accessory::text("").with_icon(IconName::ChevronRight))
-            .actions(ActionPanel::new().action(Action::push(tr("Open", "Открыть"), Modes::new))),
-    )
+pub(super) fn entry_item() -> Item {
+    Item::new("session-modes", "Desktop Mode · Agent Mode")
+        .icon(IconName::ScreenShare)
+        .subtitle(tr(
+            "Lid behavior, agent selection and time limit",
+            "Поведение крышки, выбор агентов и таймер",
+        ))
+        .accessory(Accessory::text("").with_icon(IconName::ChevronRight))
+        .actions(ActionPanel::new().action(Action::push(tr("Open", "Открыть"), Modes::new)))
 }
 
 #[derive(Deserialize)]
