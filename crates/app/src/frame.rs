@@ -1,9 +1,9 @@
 //! The screen frame: a band around the work area with rounded inner
 //! corners, as one full-output layer per display under the panels. The bar
 //! and a taskbar dock on an edge become that side of the frame; a floating
-//! bar or dock sits inside it. While a panel is open the layer also catches
-//! clicks outside it to close it; its input region is empty otherwise, so
-//! it never gets in the way.
+//! bar or dock sits inside it.
+//! A separate transparent overlay catches outside clicks above fullscreen
+//! clients without painting the frame over them.
 //!
 //! The frame keeps windows off its bands through [`FrameExclusion`] strips,
 //! because the full-output layer itself must ignore exclusive zones. The
@@ -19,7 +19,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 use ui::patterns::ScreenFrame;
-use ui::patterns::frame::{edge_mut, edge_strip, outside_bar};
+use ui::patterns::frame::{edge_mut, edge_strip};
 use ui::{ActiveTheme, Radius};
 
 use crate::config::{ActiveConfig, BarPosition, BarStyle, Config, ConfigSignals};
@@ -151,8 +151,8 @@ impl Sides {
 /// What forces the frame windows to be reopened.
 #[derive(Clone, Debug, PartialEq)]
 struct Layout {
-    /// The full-output layer has a job: drawing, or catching outside clicks.
     enabled: bool,
+    dismiss_layer: bool,
     /// Thickness of the exclusion strip on each edge that gets one.
     strips: Vec<(BarPosition, f32)>,
 }
@@ -172,7 +172,8 @@ impl Layout {
             _ => Vec::new(),
         };
         Self {
-            enabled: frame.is_some() || config.panels.close_on_click_outside,
+            enabled: frame.is_some(),
+            dismiss_layer: config.panels.close_on_click_outside,
             strips,
         }
     }
@@ -183,18 +184,24 @@ pub fn strips(config: &Config) -> Vec<(BarPosition, f32)> {
     Layout::new(config).strips
 }
 
-struct Frame {
-    panel_open: bool,
-    input_region: Option<Vec<Bounds<Pixels>>>,
+struct DismissLayer {
+    display_id: Option<DisplayId>,
+    menu_open: bool,
 }
+
+impl Render for DismissLayer {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        window.set_input_region(if self.menu_open { None } else { Some(&[]) });
+        div()
+            .size_full()
+            .on_any_mouse_down(|_, _, cx| ShellWindows::close_menu(cx))
+    }
+}
+
+struct Frame;
 
 impl Frame {
     fn new(cx: &mut Context<Self>) -> Self {
-        let panel_open = ShellWindows::panel_open_signal(cx);
-        watch(cx, panel_open, |this, open, cx| {
-            this.panel_open = open;
-            cx.notify();
-        });
         let signals = ConfigSignals::global(cx);
         let (bar, dock, frame) = (
             signals.bar.signal_cloned(),
@@ -205,10 +212,7 @@ impl Frame {
         watch(cx, dock, |_, _, cx| cx.notify());
         watch(cx, frame, |_, _, cx| cx.notify());
 
-        Self {
-            panel_open: false,
-            input_region: None,
-        }
+        Self
     }
 }
 
@@ -216,22 +220,11 @@ impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let config = cx.config();
         let bar = &config.bar;
-        let edge = bar.position.edge();
+        window.set_input_region(Some(&[]));
         let viewport = Bounds {
             origin: point(px(0.), px(0.)),
             size: window.viewport_size(),
         };
-
-        // The bar keeps its own clicks, so a click on another widget swaps panels.
-        let region = if self.panel_open && config.panels.close_on_click_outside {
-            vec![outside_bar(viewport, edge, px(bar.depth()))]
-        } else {
-            Vec::new()
-        };
-        if self.input_region.as_ref() != Some(&region) {
-            window.set_input_region(Some(&region));
-            self.input_region = Some(region);
-        }
 
         let frame = config.screen_frame().map(|frame| {
             let theme = cx.theme();
@@ -247,11 +240,7 @@ impl Render for Frame {
                 .border(bar.show_border.then_some(theme.colors().border))
         });
 
-        div()
-            .id("frame")
-            .size_full()
-            .on_any_mouse_down(|_, _, cx| ShellWindows::close_panel(cx))
-            .children(frame)
+        div().id("frame").size_full().children(frame)
     }
 }
 
@@ -291,6 +280,37 @@ fn layer_window(
         }),
         focus: false,
         ..Default::default()
+    }
+}
+
+fn open_dismiss_layer(display_id: Option<DisplayId>, cx: &mut App) {
+    let mut options = layer_window(
+        display_id,
+        display_extent(display_id, cx),
+        "conchy-shell-dismiss",
+        LayerShellOptions {
+            namespace: "conchy-dismiss".to_string(),
+            layer: Layer::Overlay,
+            anchor: Anchor::all(),
+            exclusive_zone: Some(px(-1.)),
+            ..Default::default()
+        },
+    );
+    options.window_background = gpui::WindowBackgroundAppearance::Transparent;
+    if let Err(err) = cx.open_window(options, move |_, cx| {
+        cx.new(|cx| {
+            let open = ShellWindows::menu_open_signal(cx);
+            watch(cx, open, |this: &mut DismissLayer, open, cx| {
+                this.menu_open = open;
+                cx.notify();
+            });
+            DismissLayer {
+                display_id,
+                menu_open: false,
+            }
+        })
+    }) {
+        tracing::warn!("Failed to open menu backdrop: {err}");
     }
 }
 
@@ -375,9 +395,6 @@ fn open_strip(
 }
 
 fn open_all(layout: &Layout, cx: &mut App) {
-    if !layout.enabled {
-        return;
-    }
     let displays: Vec<_> = cx
         .displays()
         .iter()
@@ -389,8 +406,29 @@ fn open_all(layout: &Layout, cx: &mut App) {
         displays
     };
 
+    // Keep an existing backdrop below its menu when a layout edit reopens
+    // the bar. Recreating it would put it above the settings being edited.
+    let mut existing = Vec::new();
+    for window in cx.windows() {
+        let Some(handle) = window.downcast::<DismissLayer>() else {
+            continue;
+        };
+        if layout.dismiss_layer
+            && let Ok(layer) = handle.read(cx)
+            && displays.contains(&layer.display_id)
+        {
+            existing.push(layer.display_id);
+        } else {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    }
     for display_id in displays {
-        open_frame(display_id, cx);
+        if layout.dismiss_layer && !existing.contains(&display_id) {
+            open_dismiss_layer(display_id, cx);
+        }
+        if layout.enabled {
+            open_frame(display_id, cx);
+        }
         for (edge, thickness) in &layout.strips {
             open_strip(display_id, *edge, *thickness, cx);
         }
@@ -474,6 +512,18 @@ mod tests {
             hover_effect: crate::dock::DockHoverEffect::None,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn menus_catch_outside_clicks_without_a_visible_frame() {
+        let mut config = Config::default();
+        config.frame.enabled = false;
+        config.bar.style = BarStyle::Attached;
+        let layout = Layout::new(&config);
+        assert!(layout.dismiss_layer);
+        assert!(!layout.enabled);
+        config.panels.close_on_click_outside = false;
+        assert!(!Layout::new(&config).dismiss_layer);
     }
 
     fn screen() -> Bounds<Pixels> {

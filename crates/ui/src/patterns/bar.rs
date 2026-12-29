@@ -244,7 +244,13 @@ fn section_horizontal(
         .min_w(px(0.))
         .overflow_hidden()
         .gap(gap)
-        .map(|el| if grow { el.flex_1() } else { el.flex_shrink(1.0) })
+        .map(|el| {
+            if grow {
+                el.flex_1()
+            } else {
+                el.flex_shrink(1.0)
+            }
+        })
         .map(|el| match align {
             Align::Start => el.justify_start(),
             Align::Center => el.justify_center(),

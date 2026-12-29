@@ -10,6 +10,14 @@ pub struct Route {
     pub query: String,
 }
 
+impl Route {
+    /// A prefilled external command starts at its own root. Only manual
+    /// navigation away from the initial module adds a step back to it.
+    pub fn can_return_to_launcher(&self, direct: bool, metas: &[ModuleMeta]) -> bool {
+        !direct && self.module != route("", metas).module
+    }
+}
+
 /// The longest matching prefix wins; a stray prefix character goes to help,
 /// anything else to the default module.
 pub fn route(input: &str, metas: &[ModuleMeta]) -> Route {
@@ -112,6 +120,20 @@ mod tests {
             }
             config.wifi.prefix = ";net".into();
             config.bluetooth.prefix = ";bt".into();
+        }
+    }
+
+    #[test]
+    fn only_a_module_entered_from_the_launcher_has_a_step_back() {
+        let mut modules = metas();
+        modules.push(meta("sysinfo", ";sys", false));
+        for input in [";sys", ";sys firefox", ";wp"] {
+            let selected = route(input, &modules);
+            assert!(!selected.can_return_to_launcher(true, &modules));
+            assert!(selected.can_return_to_launcher(false, &modules));
+        }
+        for input in ["", "firefox"] {
+            assert!(!route(input, &modules).can_return_to_launcher(false, &modules));
         }
     }
 

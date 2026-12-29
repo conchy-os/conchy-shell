@@ -371,8 +371,8 @@ struct OpenPanel {
 pub struct ShellWindows {
     /// Only one panel is open at a time.
     panel: Option<OpenPanel>,
-    /// Whether `panel` is set, for the frame windows that catch clicks outside it.
-    panel_open: Mutable<bool>,
+    /// Shared by the input layers on all outputs, including fullscreen ones.
+    menu_open: Mutable<bool>,
     launcher: Option<WindowHandle<Launcher>>,
     displays: HashMap<AnyWindowHandle, DisplayId>,
     osd: Option<crate::osd::OsdWindowState>,
@@ -384,6 +384,31 @@ impl Global for ShellWindows {}
 impl ShellWindows {
     pub fn init(cx: &mut App) {
         cx.set_global(Self::default());
+        // Some panels have no focusable controls. Intercept before GPUI
+        // dispatches to the focused child, scoped to the current panel.
+        cx.intercept_keystrokes(|event, window, cx| {
+            if event.keystroke.key == "escape"
+                && cx
+                    .global::<Self>()
+                    .panel
+                    .as_ref()
+                    .is_some_and(|panel| panel.handle == window.window_handle())
+            {
+                cx.stop_propagation();
+                Self::close_panel(cx);
+            }
+        })
+        .detach();
+        cx.on_window_closed(|cx, id| {
+            if cx
+                .global::<Self>()
+                .launcher
+                .is_some_and(|h| AnyWindowHandle::from(h).window_id() == id)
+            {
+                Self::set_launcher(cx, None);
+            }
+        })
+        .detach();
     }
 
     fn is_alive(cx: &App, handle: AnyWindowHandle) -> bool {
@@ -406,11 +431,21 @@ impl ShellWindows {
 
     /// Remember the launcher window. Liveness is checked on use.
     pub fn set_launcher(cx: &mut App, handle: Option<WindowHandle<Launcher>>) {
-        cx.default_global::<Self>().launcher = handle;
+        let this = cx.default_global::<Self>();
+        this.launcher = handle;
+        this.menu_open
+            .set_neq(this.panel.is_some() || handle.is_some());
     }
 
     pub fn take_launcher(cx: &mut App) -> Option<WindowHandle<Launcher>> {
-        cx.default_global::<Self>().launcher.take()
+        let handle = cx.default_global::<Self>().launcher;
+        Self::set_launcher(cx, None);
+        handle
+    }
+
+    pub fn close_menu(cx: &mut App) {
+        Self::close_panel(cx);
+        crate::launcher::dismiss(cx);
     }
 
     pub fn record_display(cx: &mut App, handle: AnyWindowHandle, display_id: Option<DisplayId>) {
@@ -519,6 +554,7 @@ impl ShellWindows {
         display_id: Option<DisplayId>,
         build: impl FnOnce(&mut Context<V>) -> V + 'static,
     ) -> bool {
+        crate::launcher::dismiss(cx);
         if let Some(open) = Self::set_panel(cx, None) {
             // A panel that already closed itself does not count as a toggle.
             let was_open = cx
@@ -544,12 +580,7 @@ impl ShellWindows {
             window_background: crate::gpu_env::window_background_appearance(),
             kind: WindowKind::LayerShell(LayerShellOptions {
                 namespace: config.namespace,
-                // Keep quick settings with the bar, below fullscreen clients.
-                layer: if panel_id == "control-center" {
-                    Layer::Top
-                } else {
-                    Layer::Overlay
-                },
+                layer: Layer::Overlay,
                 anchor: config.anchor,
                 exclusive_zone: None,
                 margin: Some((
@@ -558,7 +589,7 @@ impl ShellWindows {
                     px(config.margin.2),
                     px(config.margin.3),
                 )),
-                keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                keyboard_interactivity: KeyboardInteractivity::Exclusive,
                 ..Default::default()
             }),
             focus: true,
@@ -598,7 +629,8 @@ impl ShellWindows {
     /// Replace the tracked panel, returning the previous one.
     fn set_panel(cx: &mut App, panel: Option<OpenPanel>) -> Option<OpenPanel> {
         let this = cx.default_global::<Self>();
-        this.panel_open.set_neq(panel.is_some());
+        this.menu_open
+            .set_neq(panel.is_some() || this.launcher.is_some());
         std::mem::replace(&mut this.panel, panel)
     }
 
@@ -614,9 +646,9 @@ impl ShellWindows {
         }
     }
 
-    /// Whether a panel is open, as a signal.
-    pub fn panel_open_signal(cx: &mut App) -> impl Signal<Item = bool> + use<> {
-        cx.default_global::<Self>().panel_open.signal()
+    /// Whether a panel or the launcher is open, as a signal.
+    pub fn menu_open_signal(cx: &mut App) -> impl Signal<Item = bool> + use<> {
+        cx.default_global::<Self>().menu_open.signal()
     }
 
     /// Close the open panel, if any.

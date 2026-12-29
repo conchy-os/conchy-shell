@@ -153,6 +153,8 @@ struct ActionMenu {
 
 pub struct Launcher {
     input: InputBuffer,
+    /// Only a module entered from the launcher has a launcher to return to.
+    direct: bool,
     focus_handle: FocusHandle,
     /// Scroll state for detail and custom bodies.
     body_scroll: ScrollHandle,
@@ -193,12 +195,14 @@ impl Launcher {
         let config = Config::global(cx).launcher.clone();
         let registry = modules::registry(&config.modules);
         let metas: Vec<ModuleMeta> = registry.iter().map(|d| d.meta.clone()).collect();
+        let direct = initial_input.is_some();
         let input = InputBuffer::new(initial_input.unwrap_or_default());
         let routed_input = input.text().to_string();
         let route = route::route(&routed_input, &metas);
 
         let mut launcher = Launcher {
             input,
+            direct,
             focus_handle: cx.focus_handle(),
             body_scroll: ScrollHandle::new(),
             detail_scroll: ScrollHandle::new(),
@@ -231,8 +235,13 @@ impl Launcher {
     /// Replace the input (IPC `--input`).
     pub fn set_input(&mut self, input: String, cx: &mut Context<Self>) {
         self.pop_to_root(cx);
+        self.direct = true;
+        self.menu = None;
+        self.detail_focus = None;
+        modules::config::select::close(cx);
         self.input.set_text(input);
         self.sync(cx);
+        cx.notify();
     }
 
     fn build_root(&mut self, cx: &mut Context<Self>) {
@@ -769,6 +778,10 @@ impl Launcher {
         }
     }
 
+    fn can_return_to_launcher(&self) -> bool {
+        self.route.can_return_to_launcher(self.direct, &self.metas)
+    }
+
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // An open select on a config form goes first; it cannot hold the
         // keyboard focus itself, since the input keeps it.
@@ -777,10 +790,10 @@ impl Launcher {
         }
         if self.menu.take().is_some() || self.detail_focus.take().is_some() {
             cx.notify();
-        } else if !self.input.is_empty() {
-            self.edit(cx, InputBuffer::clear);
         } else if !self.stack.is_empty() {
             self.pop(cx);
+        } else if self.can_return_to_launcher() {
+            self.edit(cx, InputBuffer::clear);
         } else {
             close(window, cx);
         }
@@ -932,7 +945,10 @@ impl Launcher {
     }
 
     fn footer_right(&self) -> Vec<(SharedString, SharedString)> {
-        let back: SharedString = if self.stack.is_empty() && self.detail_focus.is_none() {
+        let back: SharedString = if self.stack.is_empty()
+            && self.detail_focus.is_none()
+            && !self.can_return_to_launcher()
+        {
             crate::language::text("Close").into()
         } else {
             crate::language::text("Back").into()
@@ -1799,12 +1815,23 @@ pub fn init(cx: &mut App) {
     ThumbnailCache::init(cx);
 }
 
+/// Dismiss from a different shell surface (backdrop or panel).
+pub fn dismiss(cx: &mut App) {
+    if let Some(handle) = crate::windows::ShellWindows::take_launcher(cx) {
+        modules::config::select::close(cx);
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        });
+    }
+}
+
 /// Toggle the launcher window with optional prefilled input.
 ///
 /// - Closed: opens it, with `input` if given.
 /// - Open with `input`: replaces the input.
 /// - Open without `input`: closes it.
 pub fn toggle(input: Option<String>, cx: &mut App) {
+    crate::windows::ShellWindows::close_panel(cx);
     let input = input.map(|v| {
         if v == ";keys" {
             Config::global(cx).launcher.modules.keys.prefix.clone()
@@ -1823,9 +1850,10 @@ pub fn toggle(input: Option<String>, cx: &mut App) {
         if let Some(input_text) = input {
             if input_text == Config::global(cx).launcher.modules.keys.prefix
                 && handle
-                    .update(cx, |launcher, window, _| {
+                    .update(cx, |launcher, window, cx| {
                         let close = launcher.metas[launcher.route.module].id == "keys";
                         if close {
+                            modules::config::select::close(cx);
                             window.remove_window();
                         }
                         close
@@ -1852,8 +1880,8 @@ pub fn toggle(input: Option<String>, cx: &mut App) {
                 return;
             }
         }
-        let _ = handle.update(cx, |_, window, _| {
-            window.remove_window();
+        let _ = handle.update(cx, |_, window, cx| {
+            close(window, cx);
         });
         return;
     }
